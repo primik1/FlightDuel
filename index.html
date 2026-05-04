@@ -1,0 +1,3651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sky Duel</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAeImBZsAAAAASUVORK5CYII=">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  /* Suppress CSS transitions/animations during the initial paint so Chrome
+     doesn't briefly play the rest-state opacity/transform values as a
+     transition (manifests as a dark overlay fading to transparent on load). */
+  body.preload, body.preload * { transition: none !important; animation: none !important; }
+  body { background: #000; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+  canvas { display: block; position: fixed; top: 0; left: 0; }
+  #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; font-family: 'Courier New', monospace; transform: translateX(0); transition: transform 0.45s ease, opacity 0.7s ease; }
+  #overlay.slide-out { transform: translateX(-100%); pointer-events: none; }
+  #overlay.slide-out-r { transform: translateX(100%); pointer-events: none; }
+  #overlay h1 { position: absolute; top: 2%; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 220px; font-weight: 900; letter-spacing: 18px; color: #ffe070; -webkit-text-stroke: 3px #000; text-shadow: 0 0 22px #ffe070, 0 0 50px #ffd84a, 0 0 90px rgba(255,216,74,0.7); animation: skyduelPulse 2.6s ease-in-out infinite; }
+  @keyframes skyduelPulse {
+    0%, 100% { text-shadow: 0 0 22px #ffe070, 0 0 50px #ffd84a, 0 0 90px rgba(255,216,74,0.7); }
+    50%      { text-shadow: 0 0 32px #fff0a0, 0 0 70px #ffe070, 0 0 120px rgba(255,224,112,0.85); }
+  }
+  #overlay p  { font-size: 15px; color: #aaa; margin: 3px 0; }
+  #overlay .start-btn,
+  #overlay .hangar-btn,
+  #overlay .settings-btn { padding: 12px 36px; width: 240px; font-size: 20px; font-family: inherit; background: #e8c840; color: #000; border: 2px solid #e8c840; cursor: pointer; letter-spacing: 2px; }
+  #overlay .start-btn { margin-top: 24px; }
+  #overlay .hangar-btn,
+  #overlay .settings-btn { margin-top: 12px; }
+  #overlay .start-btn:hover,
+  #overlay .hangar-btn:hover,
+  #overlay .settings-btn:hover { background: #fff; }
+  #settingsmenu { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 5000; font-family: 'Courier New', monospace; }
+  #settingsmenu.open { display: flex; }
+  #hangarmenu { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; pointer-events: none; font-family: 'Courier New', monospace; }
+  #hangarmenu.open { display: block; pointer-events: auto; }
+  .hangarmenu-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #15171b; overflow: hidden; }
+  .hangar-walls { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #20232a 0px, #2a2d35 9px, #1a1c22 17px, #2a2d35 26px), linear-gradient(#1c1e24, #15171b); }
+  .hangar-trusses { position: absolute; top: 0; left: 0; right: 0; height: 16%; background: repeating-linear-gradient(45deg, transparent 0 18px, rgba(60,68,82,0.55) 18px 20px), repeating-linear-gradient(-45deg, transparent 0 18px, rgba(60,68,82,0.55) 18px 20px), linear-gradient(#0a0c10, #1a1d23); border-bottom: 3px solid #07080b; }
+  .hangar-doors { position: absolute; left: 16%; right: 16%; top: 16%; bottom: 34%; background: repeating-linear-gradient(90deg, #2c2f37 0 12.5%, #07080b calc(12.5% - 3px) 12.5%), repeating-linear-gradient(0deg, transparent 0 24%, rgba(7,8,11,0.85) 24% 25%); border: 3px solid #07080b; box-shadow: inset 0 0 80px rgba(0,0,0,0.7), 0 0 1px #000; }
+  .hangar-doors::after { content: ''; position: absolute; left: 50%; top: 12%; bottom: 12%; width: 4px; background: #07080b; transform: translateX(-50%); }
+  .hangar-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(to bottom, #2c2e34 0%, #3c3f47 35%, #4a4d55 100%); border-top: 3px solid #07080b; box-shadow: inset 0 30px 60px rgba(0,0,0,0.55); }
+  .hangar-floor::before { content: ''; position: absolute; left: 12%; right: 12%; top: 38%; height: 6px; background: repeating-linear-gradient(90deg, #d4a838 0 28px, transparent 28px 44px); opacity: 0.75; }
+  .hangar-floor::after { content: ''; position: absolute; left: 0; right: 0; top: 70%; height: 1px; background: rgba(0,0,0,0.35); }
+  .hangar-light { position: absolute; top: 6%; width: 280px; height: 220px; background: radial-gradient(ellipse at 50% 0%, rgba(255,230,150,0.55) 0%, rgba(255,210,120,0.22) 30%, transparent 70%); transform: translateX(-50%); pointer-events: none; }
+  .hangar-light::before { content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 18px; height: 14px; background: #1a1c22; border-bottom: 3px solid #0a0b0e; }
+  .hangar-light::after { content: ''; position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 38px; height: 18px; background: linear-gradient(#3a3d45, #1a1c22); border-radius: 0 0 50% 50% / 0 0 100% 100%; box-shadow: 0 0 20px rgba(255,225,140,0.65); }
+  .hangar-light-l { left: 22%; }
+  .hangar-light-c { left: 50%; }
+  .hangar-light-r { left: 78%; }
+  .hangarmenu-content { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding-bottom: 220px; box-sizing: border-box; transform: translateX(-100%); transition: transform 0.8s ease; }
+  #hangarmenu.slide-in .hangarmenu-content { transform: translateX(0); }
+  #hangarmenu h2, #planepickmenu h2 { font-size: 38px; color: #e8c840; letter-spacing: 6px; margin-bottom: 8px; text-shadow: 0 0 16px #e8c840, 0 2px 0 #000; }
+  #hangarPlaneBig, #planepickPlaneBig { width: min(60vw, 620px); height: auto; filter: drop-shadow(0 14px 18px rgba(0,0,0,0.7)) drop-shadow(0 0 22px rgba(232,200,64,0.35)); transform: scale(1); transition: transform 0.6s ease; }
+  .hangar-planes-wrap { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(92vw, 1180px); width: min(92vw, 1180px); }
+  .hangar-planes-viewport { flex: 1; overflow: hidden; }
+  .hangar-planes { display: flex; gap: 24px; flex-wrap: nowrap; }
+  .hangar-arrow { flex: none; width: 56px; height: 144px; border: 3px solid #3a3d45; background: rgba(0,0,0,0.45); color: #e8c840; font-size: 28px; font-family: inherit; cursor: pointer; transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, transform 0.18s ease; display: flex; align-items: center; justify-content: center; padding: 0; }
+  .hangar-arrow:hover { border-color: #e8c840; background: rgba(232,200,64,0.12); transform: translateY(-2px); }
+  .hangar-arrow:disabled { opacity: 0.35; cursor: default; transform: none; background: rgba(0,0,0,0.45); border-color: #3a3d45; }
+  .hangar-plane { flex: none; width: 225px; height: 144px; border: 3px solid #3a3d45; background: rgba(0,0,0,0.45); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 9px 6px 6px; transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+  .hangar-plane:hover { border-color: #e8c840; transform: translateY(-3px); }
+  .hangar-plane.selected { border-color: #e8c840; box-shadow: 0 0 27px rgba(232,200,64,0.45), inset 0 0 24px rgba(232,200,64,0.15); }
+  .hangar-plane svg { width: 100%; height: 90px; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.6)); }
+  .hangar-plane .name { color: #e8c840; font-size: 16px; letter-spacing: 3px; margin-top: 3px; font-family: inherit; }
+  .hangar-back { position: absolute; top: 24px; right: 28px; padding: 10px 26px; width: auto; font-size: 18px; font-family: inherit; background: transparent; color: #e8c840; border: 2px solid #e8c840; cursor: pointer; letter-spacing: 2px; }
+  .hangar-back:hover { background: #e8c840; color: #000; }
+  .hangar-info-panel { position: absolute; top: 50%; left: 32px; transform: translateY(-50%); width: 373px; padding: 16px 29px 21px; background: rgba(0,0,0,0.55); border: 4px solid #3a3d45; color: #e8c840; font-family: inherit; letter-spacing: 1px; box-shadow: 0 0 32px rgba(0,0,0,0.6), inset 0 0 21px rgba(232,200,64,0.06); pointer-events: none; }
+  .hangar-info-tabs { display: flex; margin: 0 0 16px; border-bottom: 1px solid rgba(232,200,64,0.35); position: relative; }
+  .hangar-info-tab { position: relative; flex: 1; padding: 10px 0 11px; background: transparent; border: none; border-bottom: 3px solid transparent; margin-bottom: -2px; color: #b89a30; font-family: inherit; font-size: 24px; letter-spacing: 5px; cursor: pointer; pointer-events: auto; transform: translateY(0); transition: color 0.18s ease, text-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease, transform 0.08s ease, box-shadow 0.08s ease; }
+  .hangar-info-tab:hover { color: #e8c840; background: rgba(232,200,64,0.08); }
+  .hangar-info-tab:active { transform: translateY(2px) scale(0.97); background: rgba(232,200,64,0.28); box-shadow: inset 0 0 18px rgba(232,200,64,0.35); }
+  .hangar-info-tab.active { color: #e8c840; text-shadow: 0 0 11px rgba(232,200,64,0.55); background: rgba(232,200,64,0.14); border-bottom-color: #e8c840; box-shadow: inset 0 0 14px rgba(232,200,64,0.18); }
+  .hangar-info-panel table { width: 100%; border-collapse: collapse; font-size: 19px; }
+  .hangar-info-panel td { padding: 9px 0; vertical-align: middle; }
+  .hangar-info-panel td.label { color: #b89a30; letter-spacing: 3px; }
+  .hangar-info-panel td.val { text-align: right; color: #f0d860; }
+  .hangar-info-panel .swatch { display: inline-block; width: 35px; height: 16px; border: 1px solid #07080b; vertical-align: middle; box-shadow: 0 0 5px rgba(0,0,0,0.6); }
+  .hangar-info-body { min-height: 520px; }
+  .hangar-info-panel .info-text { padding: 32px 0; text-align: center; font-size: 22px; letter-spacing: 4px; color: #f0d860; }
+  #fader { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.85s ease; z-index: 9000; }
+  #fader.show { opacity: 1; }
+  #settingsmenu .settings-bg    { position: absolute; inset: 0; background: rgba(0,0,0,0.7); }
+  #settingsmenu .settings-panel { position: relative; background: #000; border: 3px solid #e8c840; padding: 32px 40px; min-width: 380px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 0 32px rgba(232,200,64,0.45); }
+  #settingsmenu h2 { color: #e8c840; letter-spacing: 4px; font-size: 26px; text-align: center; text-shadow: 0 0 12px #e8c840; }
+  .settings-row { display: flex; flex-direction: column; gap: 6px; color: #e8c840; font-size: 13px; letter-spacing: 2px; }
+  .settings-row input[type="range"] { width: 100%; accent-color: #e8c840; }
+  .settings-row .row-head { display: flex; justify-content: space-between; }
+  #pausemenu { position: absolute; display: none; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; background: rgba(0,0,0,0.62); font-family: 'Courier New', monospace; }
+  #pausemenu h2 { font-size: 42px; color: #e8c840; letter-spacing: 4px; margin-bottom: 28px; text-shadow: 0 0 16px #e8c840; }
+  .pause-btn { margin: 7px 0; padding: 11px 0; width: 260px; font-size: 18px; font-family: inherit; background: transparent; color: #e8c840; border: 2px solid #e8c840; cursor: pointer; letter-spacing: 2px; }
+  .pause-btn:hover { background: #e8c840; color: #000; }
+  #modemenu { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; font-family: 'Courier New', monospace; }
+  .modemenu-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.65); opacity: 0; transition: opacity 0.45s ease; }
+  .modemenu-content { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translateX(100%); transition: transform 0.45s ease; z-index: 1; }
+  #modemenu.slide-in { pointer-events: auto; }
+  #modemenu.slide-in .modemenu-bg      { opacity: 1; }
+  #modemenu.slide-in .modemenu-content { transform: translateX(0); }
+  #modemenu.slide-out .modemenu-content { transform: translateX(-100%); }
+  #modemenu h2 { font-size: 38px; color: #e8c840; letter-spacing: 4px; margin-bottom: 32px; text-shadow: 0 0 16px #e8c840; }
+  .mode-grid { display: flex; gap: 40px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+  .mode-btn { width: 340px; height: 360px; padding: 24px; background: rgba(0,0,0,0.55); border: 3px solid #e8c840; color: #e8c840; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-family: inherit; transition: background 0.15s, color 0.15s; }
+  .mode-btn:hover { background: #e8c840; color: #000; }
+  .mode-icon { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 10px 0; }
+  .mode-icon svg { width: 82%; height: 82%; }
+  .mode-name { font-size: 28px; letter-spacing: 4px; margin-top: 12px; }
+  .mode-back { margin-top: 34px; padding: 10px 30px; background: rgba(0,0,0,0.55); color: #e8c840; border: 2px solid #e8c840; font-size: 16px; font-family: inherit; cursor: pointer; letter-spacing: 2px; }
+  .mode-back:hover { background: #e8c840; color: #000; }
+  #planepickmenu { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; font-family: 'Courier New', monospace; z-index: 50; }
+  .planepickmenu-bg { position: absolute; inset: 0; background: rgba(0,0,0,0.65); opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); transition: opacity 0.18s linear, backdrop-filter 0.6s ease, -webkit-backdrop-filter 0.6s ease, background 0.6s ease; }
+  .planepickmenu-content { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding-bottom: 220px; box-sizing: border-box; transform: translateX(100%); transition: transform 0.45s ease; z-index: 1; }
+  .planepickmenu-content > * { transition: opacity 0.45s ease; }
+  #planepickmenu.slide-in { pointer-events: auto; }
+  #planepickmenu.slide-in .planepickmenu-bg { opacity: 1; }
+  #planepickmenu.slide-in .planepickmenu-content { transform: translateX(0); }
+  #planepickmenu.fade-content .planepickmenu-content > :not(#planepickPlaneBig) { opacity: 0; pointer-events: none; }
+  #planepickmenu.fade-content .planepickmenu-bg { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); background: rgba(0,0,0,0.78); }
+  #planepickmenu.fade-content #planepickPlaneBig { transform: scale(1.12); }
+  /* SVG content is clipped to the viewBox by default; the duel layout uses
+     scale 3.6 with a wide spread so the planes extend past 0..460 — let them. */
+  #planepickPlaneBig { overflow: visible; }
+  #planepickPlaneBig .duel-plane { transform-origin: 0 0; transition: transform 0.7s ease, opacity 0.5s ease; }
+  #planepickPlaneBig .duel-p1 { transform: translate(230px, 120px) scale(4); }
+  #planepickPlaneBig .duel-p2 { transform: translate(230px, 120px) scale(4); opacity: 0; }
+  #planepickPlaneBig.duel-spread .duel-p1 { transform: translate(60px, 120px) scale(3.6); }
+  #planepickPlaneBig.duel-spread .duel-p2 { transform: translate(400px, 120px) scale(3.6); opacity: 1; }
+  .planepick-p1p2 { position: absolute; top: 32px; left: 50%; transform: translateX(-50%); display: none; gap: 0; border: 2px solid #e8c840; background: rgba(0,0,0,0.55); }
+  #planepickmenu.is-1v1 .planepick-p1p2 { display: flex; }
+  .planepick-p1p2 button { padding: 10px 36px; font-size: 22px; font-family: inherit; background: transparent; color: #e8c840; border: none; cursor: pointer; letter-spacing: 6px; transition: background 0.15s, color 0.15s; }
+  .planepick-p1p2 button.active { background: #e8c840; color: #000; }
+  .planepick-p1p2 button:not(.active):hover { background: rgba(232,200,64,0.18); }
+  .planepick-fly { position: absolute; bottom: 200px; left: 50%; transform: translateX(-50%); padding: 12px 48px; font-size: 22px; font-family: inherit; background: #e8c840; color: #000; border: 2px solid #e8c840; cursor: pointer; letter-spacing: 4px; transition: background 0.15s, color 0.15s, transform 0.08s; }
+  .planepick-fly:hover { background: #fff; }
+  .planepick-fly:active { transform: translateX(-50%) translateY(2px); }
+  .planepick-fly.btn-pressed { transform: translateX(-50%) scale(0.94); }
+  #muteBtn { position: fixed; left: 12px; bottom: 32px; width: 34px; height: 34px; background: rgba(0,0,0,0.55); border: 1px solid #555; border-radius: 5px; color: #fff; font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 999; }
+  #muteBtn:hover { background: rgba(255,255,255,0.18); }
+  #loading { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center; font-family: 'Courier New', monospace; color: #fff; z-index: 9999; }
+  #loading h2 { font-size: 38px; letter-spacing: 6px; text-shadow: 0 0 16px #fff; margin-bottom: 28px; }
+  #loading .bar { width: 380px; max-width: 70vw; height: 14px; border: 2px solid #fff; box-shadow: 0 0 14px rgba(255,255,255,0.45); position: relative; overflow: hidden; }
+  #loading .bar-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: #fff; box-shadow: 0 0 12px #fff; transition: width linear; }
+  #loading .pct { margin-top: 14px; font-size: 16px; letter-spacing: 3px; opacity: 0.85; color: #fff; }
+  #loading .dots::after { content: ''; display: inline-block; width: 1.6em; text-align: left; animation: ldots 1s steps(4,end) infinite; }
+  @keyframes ldots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} 100%{content:''} }
+  button { transition: transform 0.08s ease, filter 0.08s ease, box-shadow 0.08s ease; }
+  button.btn-pressed { transform: scale(0.94); filter: brightness(1.35); box-shadow: 0 0 18px rgba(232,200,64,0.6); }
+  .btn-spark { position: absolute; inset: 0; pointer-events: none; border: 2px solid #e8c840; box-shadow: 0 0 14px rgba(232,200,64,0.55), inset 0 0 14px rgba(232,200,64,0.25); will-change: transform, opacity; z-index: 10000; }
+  #splash { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 10001; transition: opacity 1s ease; font-family: 'Courier New', monospace; }
+  #splash h1 { position: relative; font-size: 29px; color: #fff; letter-spacing: 5px; user-select: none; opacity: 1; padding-bottom: 12px; transition: opacity 0.5s ease; animation: splashPulse 2.4s ease-in-out infinite; }
+  #splash h1::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.8), 0 0 20px rgba(255,255,255,0.4); }
+  @keyframes splashPulse {
+    0%, 100% { text-shadow: 0 0 14px rgba(255,255,255,0.85), 0 0 28px rgba(255,255,255,0.55), 0 0 64px rgba(255,255,255,0.25); }
+    50%      { text-shadow: 0 0 26px #fff,                  0 0 56px rgba(255,255,255,0.95), 0 0 120px rgba(255,255,255,0.55); }
+  }
+  #splash.text-gone h1 { opacity: 0; }
+  #splash.fade-out { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body class="preload">
+<canvas id="c"></canvas>
+<button id="muteBtn" onclick="toggleMute()">🔊</button>
+<div id="pausemenu">
+  <h2>PAUSED</h2>
+  <button class="pause-btn" onclick="resumeGame()">RESUME</button>
+  <button class="pause-btn" onclick="startGame()">RESTART</button>
+  <button class="pause-btn" onclick="goMainMenu()">MAIN MENU</button>
+</div>
+<div id="overlay">
+  <h1>SKY DUEL</h1>
+  <button class="start-btn" onclick="showModeMenu()">FLY</button>
+  <button class="hangar-btn" onclick="showHangar()">HANGAR</button>
+  <button class="settings-btn" onclick="showSettings()">SETTINGS</button>
+</div>
+<div id="settingsmenu">
+  <div class="settings-bg" onclick="hideSettings()"></div>
+  <div class="settings-panel">
+    <h2>SETTINGS</h2>
+    <div class="settings-row">
+      <div class="row-head"><span>MUSIC VOLUME</span><span id="musicVolLabel">10%</span></div>
+      <input type="range" id="musicVolSlider" min="0" max="100" value="10">
+    </div>
+    <div class="settings-row">
+      <div class="row-head"><span>GAMEPLAY SOUND</span><span id="sfxVolLabel">100%</span></div>
+      <input type="range" id="sfxVolSlider" min="0" max="100" value="100">
+    </div>
+    <button class="mode-back" onclick="hideSettings()">CLOSE</button>
+  </div>
+</div>
+<div id="hangarmenu">
+  <div class="hangarmenu-bg"></div>
+  <div class="hangarmenu-content">
+    <h2>HANGAR</h2>
+    <div class="hangar-info-panel" id="hangarInfoPanel">
+      <div class="hangar-info-tabs">
+        <button type="button" class="hangar-info-tab active" data-tab="info">INFO</button>
+        <button type="button" class="hangar-info-tab" data-tab="specs">SPECS</button>
+      </div>
+      <div class="hangar-info-body"></div>
+    </div>
+    <svg id="hangarPlaneBig" viewBox="0 0 460 240" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="hangar-planes-wrap">
+      <button class="hangar-arrow" id="hangarArrowL" type="button" aria-label="Scroll left">&#9664;</button>
+      <div class="hangar-planes-viewport" id="hangarPlanesViewport">
+        <div class="hangar-planes" id="hangarPlaneList"></div>
+      </div>
+      <button class="hangar-arrow" id="hangarArrowR" type="button" aria-label="Scroll right">&#9654;</button>
+    </div>
+    <button class="hangar-back" onclick="hideHangar()">BACK</button>
+  </div>
+</div>
+<div id="modemenu">
+  <div class="modemenu-bg"></div>
+  <div class="modemenu-content">
+  <h2>SELECT MODE</h2>
+  <div class="mode-grid">
+    <button class="mode-btn" onclick="showPlanePick('survival')">
+      <div class="mode-icon">
+        <svg viewBox="0 0 100 100" fill="currentColor" stroke="currentColor" aria-hidden="true">
+          <circle cx="50" cy="50" r="38" fill="none" stroke-width="3"/>
+          <line x1="8"  y1="50" x2="22" y2="50" stroke-width="3"/>
+          <line x1="78" y1="50" x2="92" y2="50" stroke-width="3"/>
+          <line x1="50" y1="8"  x2="50" y2="22" stroke-width="3"/>
+          <line x1="50" y1="78" x2="50" y2="92" stroke-width="3"/>
+          <g transform="translate(50,50)" stroke="none">
+            <rect x="-22" y="-3" width="40" height="6"/>
+            <polygon points="18,-3 28,0 18,3"/>
+            <polygon points="-6,-3 6,-13 10,-13 2,-3"/>
+            <polygon points="-6,3  6,13  10,13  2,3"/>
+            <polygon points="-22,-3 -28,-9 -20,-3"/>
+            <polygon points="-22,3  -28,9  -20,3"/>
+          </g>
+        </svg>
+      </div>
+      <div class="mode-name">SURVIVAL</div>
+    </button>
+    <button class="mode-btn" onclick="showPlanePick('defence')">
+      <div class="mode-icon">
+        <svg viewBox="0 0 100 100" fill="currentColor" stroke="currentColor" aria-hidden="true">
+          <path d="M50 8 L84 20 L84 48 Q84 78 50 92 Q16 78 16 48 L16 20 Z"
+                fill="none" stroke-width="4" stroke-linejoin="round"/>
+          <line x1="50" y1="28" x2="50" y2="72" stroke-width="5" stroke-linecap="square"/>
+          <line x1="30" y1="50" x2="70" y2="50" stroke-width="5" stroke-linecap="square"/>
+        </svg>
+      </div>
+      <div class="mode-name">DEFENCE</div>
+    </button>
+    <button class="mode-btn" onclick="showPlanePick('1v1')">
+      <div class="mode-icon">
+        <svg viewBox="0 0 100 100" fill="currentColor" stroke="currentColor" aria-hidden="true">
+          <text x="50" y="62" text-anchor="middle" font-size="44" font-weight="bold" font-family="monospace" fill="currentColor" stroke="none">1v1</text>
+        </svg>
+      </div>
+      <div class="mode-name">1V1 SPLIT</div>
+    </button>
+  </div>
+  <button class="mode-back" onclick="hideModeMenu()">BACK</button>
+  </div>
+</div>
+<div id="planepickmenu">
+  <div class="planepickmenu-bg"></div>
+  <div class="planepickmenu-content">
+    <div class="planepick-p1p2">
+      <button type="button" class="active" data-pick="p1" onclick="setPickerSlot('p1')">P1</button>
+      <button type="button" data-pick="p2" onclick="setPickerSlot('p2')">P2</button>
+    </div>
+    <h2>CHOOSE YOUR PLANE</h2>
+    <div class="hangar-info-panel">
+      <div class="hangar-info-tabs">
+        <button type="button" class="hangar-info-tab active" data-tab="info">INFO</button>
+        <button type="button" class="hangar-info-tab" data-tab="specs">SPECS</button>
+      </div>
+      <div class="hangar-info-body"></div>
+    </div>
+    <svg id="planepickPlaneBig" viewBox="0 0 460 240" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="hangar-planes-wrap">
+      <button class="hangar-arrow" id="planepickArrowL" type="button" aria-label="Scroll left">&#9664;</button>
+      <div class="hangar-planes-viewport" id="planepickViewport">
+        <div class="hangar-planes" id="planepickList"></div>
+      </div>
+      <button class="hangar-arrow" id="planepickArrowR" type="button" aria-label="Scroll right">&#9654;</button>
+    </div>
+    <button class="planepick-fly" onclick="confirmPlaneAndFly()">FLY</button>
+    <button class="hangar-back" onclick="hidePlanePick()">BACK</button>
+  </div>
+</div>
+<div id="loading">
+  <h2>LOADING<span class="dots"></span></h2>
+  <div class="bar"><div class="bar-fill"></div></div>
+  <div class="pct">0%</div>
+</div>
+<div id="splash"><h1>CLICK TO START</h1></div>
+<div id="fader"></div>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+const OL     = document.getElementById('overlay');
+const PM     = document.getElementById('pausemenu');
+const MM     = document.getElementById('modemenu');
+const PPM    = document.getElementById('planepickmenu');
+const HM     = document.getElementById('hangarmenu');
+const FADER  = document.getElementById('fader');
+const LD     = document.getElementById('loading');
+
+let gameMode = 'survival';   // 'survival' | 'defence' | '1v1'
+let defenceTimer = 0;        // seconds remaining in defence mode
+
+let loadingMusicAudio = null;
+function startWithLoading(mode) {
+  gameMode = mode || 'survival';
+  const dur   = 5000 + Math.random() * 3000; // 5–8 s
+  const fill  = LD.querySelector('.bar-fill');
+  const pct   = LD.querySelector('.pct');
+  fill.style.transition = 'none';
+  fill.style.width = '0%';
+  pct.textContent = '0%';
+  LD.style.display = 'flex';
+  // force reflow so the transition picks up from 0%
+  void fill.offsetWidth;
+  fill.style.transition = `width ${dur}ms linear`;
+  fill.style.width = '100%';
+  const t0 = performance.now();
+  const tick = () => {
+    const p = Math.min(1, (performance.now() - t0) / dur);
+    pct.textContent = Math.round(p * 100) + '%';
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  fadeAudio(menuMusicAudio, 0, 400, () => {
+    if (menuMusicAudio) menuMusicAudio.pause();
+  });
+  if (flyBeepAudio) { flyBeepAudio.pause(); flyBeepAudio.currentTime = 0; }
+  if (!loadingMusicAudio) {
+    loadingMusicAudio = new Audio('calango_fx_official-tela-inicio-402266.mp3');
+    loadingMusicAudio.loop = true;
+  }
+  loadingMusicAudio.currentTime = 0;
+  loadingMusicAudio.volume = menuMusicVol;
+  loadingMusicAudio.muted = muted;
+  const lp = loadingMusicAudio.play();
+  if (lp && lp.catch) lp.catch(err => console.warn('loading music play blocked:', err));
+  setTimeout(() => {
+    LD.style.display = 'none';
+    if (loadingMusicAudio) { loadingMusicAudio.pause(); loadingMusicAudio.currentTime = 0; }
+    startGame();
+  }, dur + 1000);
+}
+
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// ── constants ─────────────────────────────────────────────────
+const STALL      = 400;
+const MAX_SPD    = 1292;
+const PITCH_RATE = 72;
+const BULLET_SPD = 1500;
+const GROUND_Y   = 0;
+const MAX_ALT    = 6000;
+const WORLD_HW   = 6000;
+const GRAVITY    = 740;
+const THRUST_MAX = 1122;
+const DRAG_COEF  = 1.15;
+
+// ── state ─────────────────────────────────────────────────────
+let player, player2, enemies, bullets, missiles, particles, clouds, dyingPlanes, bomber;
+let cam2X = 0, cam2Y = 400;
+let activePlayer = null;
+const BOMBER_PLAY_RADIUS  = 2000;       // soft border that follows the bomber
+const BOMBER_LEAVE_LIMIT  = 5;          // seconds the player can spend outside it
+const DEFENCE_ENEMY_COUNT = 5;          // defence keeps exactly this many enemies alive at all times
+let outOfBoundsTimer = 0;
+let wave, score, running, paused, animId;
+let botCounter, killNotices;
+let camX = 0, camY = 400;
+let lastDt = 0;
+const keys = new Set();
+
+// ── input ─────────────────────────────────────────────────────
+window.addEventListener('keydown', e => {
+  if (['Space','CapsLock','Escape','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Semicolon','Quote'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Escape' && running && player && !player.dead) {
+    paused = !paused;
+    PM.style.display = paused ? 'flex' : 'none';
+  }
+  if (!paused) {
+    if (e.code === 'CapsLock' && running && player && !player.dead) flipPlayer();
+    if (e.code === 'KeyR' && running && player && !player.dead && player.reloadTimer <= 0) {
+      player.ammo = 0;
+      player.reloadTimer = 5;
+      sndReload();
+    }
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && running && player && !player.dead) {
+      if (player.lockedTarget && player.missileCount > 0 && player.missileReload <= 0) fireMissile(player);
+    }
+    if (gameMode === '1v1' && running && player2 && !player2.dead) {
+      if (e.code === 'KeyK' && player2.reloadTimer <= 0) {
+        player2.ammo = 0;
+        player2.reloadTimer = 5;
+        sndReload();
+      }
+      if (e.code === 'Semicolon') {
+        if (player2.lockedTarget && player2.missileCount > 0 && player2.missileReload <= 0) fireMissile(player2);
+      }
+    }
+  }
+  keys.add(e.code);
+});
+window.addEventListener('keyup', e => keys.delete(e.code));
+
+// ── helpers ───────────────────────────────────────────────────
+function rand(a, b)  { return a + Math.random() * (b - a); }
+function deg2rad(d)  { return d * Math.PI / 180; }
+function rad2deg(r)  { return r * 180 / Math.PI; }
+function angleDiff(a, b) { return ((b - a + 540) % 360) - 180; }
+function toScr(wx, wy)   { return [wx - camX + W / 2, H / 2 - (wy - camY)]; }
+
+// ── game lifecycle ────────────────────────────────────────────
+function showModeMenu() {
+  OL.style.display = 'flex';
+  MM.style.display = 'flex';
+  OL.classList.add('slide-out');
+  MM.classList.add('slide-in');
+}
+
+function hideModeMenu() {
+  OL.classList.remove('slide-out');
+  MM.classList.remove('slide-in');
+}
+
+let pendingMode = null;
+let planepickRefreshArrows = null;
+// In 1v1 each player picks their own plane. The picker has a P1/P2 toggle that
+// swaps which slot the selection commits to. Outside 1v1 only P1 is used.
+let pickerSlot = 'p1';
+let pickerP2Plane = null;   // resolved on first showPlanePick()
+
+function pickerActiveId() {
+  return pickerSlot === 'p2' ? pickerP2Plane : hangarSelectedPlane;
+}
+function setPickerActiveId(id) {
+  if (pickerSlot === 'p2') pickerP2Plane = id;
+  else hangarSelectedPlane = id;
+}
+
+function setPickerSlot(slot) {
+  pickerSlot = slot === 'p2' ? 'p2' : 'p1';
+  PPM.querySelectorAll('.planepick-p1p2 button').forEach(b =>
+    b.classList.toggle('active', b.dataset.pick === pickerSlot));
+  // Re-render the picker with the slot's selection. selectPlanePickPlane
+  // takes care of the big preview, list-cell highlighting and arrow state.
+  buildPlanePickList();
+  selectPlanePickPlane(pickerActiveId(), false);
+}
+
+function showPlanePick(mode) {
+  pendingMode = mode || 'survival';
+  // Default P2 to a different plane than P1 so the duel is visually distinct
+  if (!pickerP2Plane) {
+    const otherIdx = HANGAR_PLANES.findIndex(p => p.id !== hangarSelectedPlane);
+    pickerP2Plane = HANGAR_PLANES[otherIdx >= 0 ? otherIdx : 0].id;
+  }
+  pickerSlot = 'p1';
+  PPM.classList.toggle('is-1v1', pendingMode === '1v1');
+  PPM.querySelectorAll('.planepick-p1p2 button').forEach(b =>
+    b.classList.toggle('active', b.dataset.pick === 'p1'));
+  PPM.style.display = '';
+  buildPlanePickList();
+  setupPlanePickScroll();
+  renderPlanePickBig();
+  MM.classList.remove('slide-in');
+  MM.classList.add('slide-out');
+  PPM.classList.add('slide-in');
+  if (planepickRefreshArrows) requestAnimationFrame(planepickRefreshArrows);
+}
+
+function hidePlanePick() {
+  PPM.classList.remove('slide-in');
+  MM.classList.remove('slide-out');
+  MM.classList.add('slide-in');
+  pendingMode = null;
+}
+
+let flyBeepAudio = null;
+function confirmPlaneAndFly() {
+  const mode = pendingMode || 'survival';
+  pendingMode = null;
+  fadeAudio(menuMusicAudio, 0, 400, () => {
+    if (menuMusicAudio) menuMusicAudio.pause();
+  });
+  if (!flyBeepAudio) flyBeepAudio = new Audio('universfield-interface-124464.mp3');
+  flyBeepAudio.currentTime = 0.05;
+  flyBeepAudio.muted = muted;
+  const fp = flyBeepAudio.play();
+  if (fp && fp.catch) fp.catch(err => console.warn('fly beep play blocked:', err));
+  let triggered = false;
+  const triggerEffects = () => {
+    if (triggered) return;
+    triggered = true;
+    flyBeepAudio.removeEventListener('timeupdate', onTime);
+    PPM.classList.add('fade-content');
+    // 1v1 duel reveal happens in lockstep with the interface fade — the planes
+    // spread apart at the same moment the rest of the picker dims out.
+    if (mode === '1v1') renderPlanePickBigDuel();
+  };
+  const onTime = () => {
+    if (flyBeepAudio.duration > 0 && flyBeepAudio.currentTime >= flyBeepAudio.duration - 1) {
+      triggerEffects();
+    }
+  };
+  flyBeepAudio.addEventListener('timeupdate', onTime);
+  setTimeout(() => { startWithLoading(mode); }, 4000);
+}
+
+function renderPlanePickBig() {
+  const big = document.getElementById('planepickPlaneBig');
+  if (!big) return;
+  const cfg = HANGAR_PLANES.find(p => p.id === pickerActiveId()) || HANGAR_PLANES[0];
+  big.innerHTML = `<g transform="translate(230 120) scale(4)" stroke-linejoin="round" stroke-linecap="round">${planeSvgInner(cfg)}</g>`;
+}
+
+function renderPlanePickBigDuel() {
+  const big = document.getElementById('planepickPlaneBig');
+  if (!big) return;
+  const cfg1 = HANGAR_PLANES.find(p => p.id === hangarSelectedPlane) || HANGAR_PLANES[0];
+  const cfg2 = HANGAR_PLANES.find(p => p.id === pickerP2Plane)       || HANGAR_PLANES[1] || HANGAR_PLANES[0];
+  // Both planes face the same direction (no mirroring). They start stacked at
+  // the center; the .duel-spread class on the parent triggers a CSS transition
+  // that slides P1 left and P2 right (P2 also fades in from opacity 0).
+  big.classList.remove('duel-spread');
+  big.innerHTML =
+    `<g class="duel-plane duel-p1" stroke-linejoin="round" stroke-linecap="round">${planeSvgInner(cfg1)}</g>` +
+    `<g class="duel-plane duel-p2" stroke-linejoin="round" stroke-linecap="round">${planeSvgInner(cfg2)}</g>`;
+  // Two rAFs so the browser paints the initial (centered) layout before the
+  // transition class is applied — without this, both planes start at their
+  // final positions and no animation plays.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    big.classList.add('duel-spread');
+  }));
+}
+
+function buildPlanePickList() {
+  const list = document.getElementById('planepickList');
+  if (!list) return;
+  const activeId = pickerActiveId();
+  list.innerHTML = '';
+  for (const cfg of HANGAR_PLANES) {
+    const cell = document.createElement('div');
+    cell.className = 'hangar-plane' + (cfg.id === activeId ? ' selected' : '');
+    cell.dataset.id = cfg.id;
+    cell.innerHTML = `<svg viewBox="-44 -28 88 56" xmlns="http://www.w3.org/2000/svg"><g stroke-linejoin="round" stroke-linecap="round">${planeSvgInner(cfg)}</g></svg><div class="name">${cfg.name}</div>`;
+    cell.addEventListener('click', () => selectPlanePickPlane(cfg.id, true));
+    list.appendChild(cell);
+  }
+}
+
+function centerSelectedPlanePick(smooth) {
+  const viewport = document.getElementById('planepickViewport');
+  if (!viewport) return;
+  const sel = viewport.querySelector('.hangar-plane.selected');
+  if (!sel) return;
+  const target = sel.offsetLeft + sel.offsetWidth / 2 - viewport.clientWidth / 2;
+  viewport.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function selectPlanePickPlane(id, smooth) {
+  const idx = HANGAR_PLANES.findIndex(p => p.id === id);
+  if (idx < 0) return;
+  setPickerActiveId(id);
+  const list = document.getElementById('planepickList');
+  if (list) list.querySelectorAll('.hangar-plane').forEach(el => el.classList.toggle('selected', el.dataset.id === id));
+  renderPlanePickBig();
+  centerSelectedPlanePick(smooth);
+  // Only sync the hangar view when picking for P1 — P2's choice is private to 1v1
+  if (pickerSlot === 'p1') {
+    if (typeof renderHangarBigPlane === 'function') renderHangarBigPlane();
+    if (typeof renderHangarInfo === 'function') renderHangarInfo();
+  }
+  const arrowL = document.getElementById('planepickArrowL');
+  const arrowR = document.getElementById('planepickArrowR');
+  if (arrowL) arrowL.disabled = idx <= 0;
+  if (arrowR) arrowR.disabled = idx >= HANGAR_PLANES.length - 1;
+}
+
+function setupPlanePickScroll() {
+  const arrowL = document.getElementById('planepickArrowL');
+  const arrowR = document.getElementById('planepickArrowR');
+  if (!arrowL || !arrowR) return;
+  arrowL.onclick = () => {
+    const idx = HANGAR_PLANES.findIndex(p => p.id === pickerActiveId());
+    if (idx > 0) selectPlanePickPlane(HANGAR_PLANES[idx - 1].id, true);
+  };
+  arrowR.onclick = () => {
+    const idx = HANGAR_PLANES.findIndex(p => p.id === pickerActiveId());
+    if (idx < HANGAR_PLANES.length - 1) selectPlanePickPlane(HANGAR_PLANES[idx + 1].id, true);
+  };
+  planepickRefreshArrows = () => selectPlanePickPlane(pickerActiveId(), false);
+}
+
+function startGame() {
+  stopMenuScene();
+  OL.classList.remove('slide-out');
+  MM.classList.remove('slide-in');
+  MM.classList.remove('slide-out');
+  PPM.classList.remove('slide-in');
+  PPM.classList.remove('fade-content');
+  OL.style.display = 'none';
+  OL.style.background = '';
+  OL.style.width = '';
+  OL.style.height = '';
+  OL.style.opacity = '';
+  PM.style.display = 'none';
+  MM.style.display = 'none';
+  PPM.style.display = 'none';
+  wave = 0; score = 0; running = true; paused = false;
+  botCounter = 0; killNotices = [];
+  canvas.style.filter = ''; canvas.style.transition = '';
+  ensureAC();
+  player    = makePlayer();
+  enemies   = [];
+  bullets   = [];
+  missiles  = [];
+  particles = [];
+  dyingPlanes = [];
+  clouds    = makeClouds();
+  trees.length = 0;
+  treeChunks.clear();
+  camX = 0; camY = 400;
+  cam2X = 0; cam2Y = 400;
+  player2 = null;
+  outOfBoundsTimer = 0;
+  if (gameMode === 'defence') {
+    // start player near the bomber's altitude so they can immediately engage
+    player.y = 3700;
+    camY = 3700;
+    // spawn at full throttle and top speed
+    player.throttle = 1;
+    player.speed    = MAX_SPD;
+    player.vx       = MAX_SPD;
+    player.vy       = 0;
+    bomber = makeBomber();
+    defenceTimer = 30;
+    spawnDefenceWave();
+  } else if (gameMode === '1v1') {
+    // 1v1 split-screen: spawn two players facing each other, no enemies/bomber
+    bomber = null;
+    player.x = -1500; player.y = 1200;
+    player.heading = 0;
+    player.vx = player.speed; player.vy = 0;
+    player.planeId = hangarSelectedPlane;
+    camX = player.x; camY = player.y;
+    player2 = makePlayer();
+    player2.x = 1500; player2.y = 1200;
+    player2.heading = 180;
+    player2.vx = -player2.speed; player2.vy = 0;
+    player2.planeId = pickerP2Plane || HANGAR_PLANES[1].id;
+    cam2X = player2.x; cam2Y = player2.y;
+  } else {
+    bomber = null;
+    nextWave();
+  }
+  if (animId) cancelAnimationFrame(animId);
+  let last = performance.now();
+  (function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now; lastDt = dt;
+    if (running && !paused) update(dt);
+    render();
+    animId = requestAnimationFrame(loop);
+  })(last);
+}
+
+function resumeGame() {
+  paused = false;
+  PM.style.display = 'none';
+}
+
+function goMainMenuWithFade() {
+  FADER.classList.add('show');
+  setTimeout(() => { goMainMenu(); }, HANGAR_FADE);
+  setTimeout(() => { FADER.classList.remove('show'); }, HANGAR_FADE + 2000);
+}
+
+function goMainMenu() {
+  paused = false; running = false;
+  if (animId) cancelAnimationFrame(animId);
+  canvas.style.filter = ''; canvas.style.transition = '';
+  startMenuScene();
+  if (menuMusicAudio && menuMusicAudio.paused) {
+    menuMusicAudio.volume = 0;
+    const mp = menuMusicAudio.play();
+    if (mp && mp.catch) mp.catch(err => console.warn('menu music resume blocked:', err));
+    fadeAudio(menuMusicAudio, menuMusicVol, HANGAR_FADE);
+  }
+  PM.style.display = 'none';
+  OL.classList.remove('slide-out');
+  MM.classList.remove('slide-in');
+  MM.style.display = 'flex';
+  OL.innerHTML = `
+    <h1>SKY DUEL</h1>
+    <button class="start-btn" onclick="showModeMenu()">FLY</button>
+    <button class="hangar-btn" onclick="showHangar()">HANGAR</button>
+    <button class="settings-btn" onclick="showSettings()">SETTINGS</button>
+  `;
+  OL.style.display = 'flex';
+}
+
+function showSettings() {
+  document.getElementById('settingsmenu').classList.add('open');
+}
+function hideSettings() {
+  document.getElementById('settingsmenu').classList.remove('open');
+}
+let hangarBusy = false;
+const HANGAR_FADE = 850;   // ms — fade to/from black
+const HANGAR_HOLD = 800;   // ms — duration the screen stays fully black
+
+const HANGAR_PLANES = [
+  { id: 'fighter', name: 'FIGHTER', isPlayer: true, isBomber: false, code: '03' },
+  { id: 'blue',    name: 'BLUE',    isPlayer: true, isBomber: false, code: '07', col: '#2a4a8a', dark: '#152544', lite: '#4a6cae' },
+  { id: 'gray',    name: 'GRAY',    isPlayer: true, isBomber: false, code: '11', col: '#6a7078', dark: '#3a3f48', lite: '#9098a0' },
+  { id: 'orange',  name: 'ORANGE',  isPlayer: true, isBomber: false, code: '12', col: '#c8742a', dark: '#7a4116', lite: '#e09a4e' },
+  { id: 'purple',  name: 'PURPLE',  isPlayer: true, isBomber: false, code: '17', col: '#5a3a8a', dark: '#2a1c4a', lite: '#7e5cb0' },
+  { id: 'teal',    name: 'TEAL',    isPlayer: true, isBomber: false, code: '21', col: '#2a8a7a', dark: '#155244', lite: '#4ea89a' },
+  { id: 'black',   name: 'BLACK',   isPlayer: true, isBomber: false, code: '13', col: '#222226', dark: '#0a0a0c', lite: '#3a3a40' },
+  { id: 'sand',    name: 'SAND',    isPlayer: true, isBomber: false, code: '29', col: '#a89260', dark: '#5e4f30', lite: '#c8b685' },
+];
+let hangarSelectedPlane = HANGAR_PLANES[0].id;
+
+function planeSvgInner(cfg) {
+  const col  = cfg.col  || (cfg.isBomber ? '#3d4a2a' : (cfg.isPlayer ? '#4e6428' : '#7a1c1c'));
+  const dark = cfg.dark || (cfg.isBomber ? '#262d18' : (cfg.isPlayer ? '#33431a' : '#5a1010'));
+  const lite = cfg.lite || (cfg.isBomber ? '#566834' : (cfg.isPlayer ? '#667a34' : '#962424'));
+  const nose = '#181818';
+  const canopy = '#a8d4ee';
+  let s = '';
+  s += `<path d="M 13 -3 L 1 -3 L -7 -28 L 7 -28 Z" fill="${col}"/>`;
+  s += `<path d="M 13 3 L 1 3 L -7 28 L 7 28 Z" fill="${col}"/>`;
+  s += `<path d="M 1 -3 L -7 -28 L -3 -28 L 4 -3 Z" fill="${dark}" opacity="0.4"/>`;
+  s += `<path d="M 1 3 L -7 28 L -3 28 L 4 3 Z" fill="${dark}" opacity="0.4"/>`;
+  s += `<path d="M -34 0 L -28 -5 L -4 -7 L 18 -8 L 26 -7 L 33 -3 L 40 0 L 38 3 L 30 6 L 14 7 L -4 6 L -28 5 L -34 1 Z" fill="${col}"/>`;
+  s += `<path d="M 14 1 L 30 1 L 30 6 L 14 7 Z" fill="${dark}"/>`;
+  s += `<path d="M -4 -7 L 18 -8 L 26 -7 L 26 -5 L 18 -6 L -4 -5 Z" fill="${lite}" opacity="0.3"/>`;
+  s += `<path d="M 33 -3 L 40 0 L 38 3 L 30 6 L 28 2 L 28 -1 Z" fill="${nose}"/>`;
+  s += `<path d="M 20 -7 C 24 -15 27 -15 27 -7 L 25 -6 Z" fill="${canopy}" fill-opacity="0.82" stroke="${dark}" stroke-width="0.8"/>`;
+  s += `<path d="M -28 -5 L -34 -22 L -22 -5 Z" fill="${col}"/>`;
+  s += `<path d="M -28 -5 L -32 -22 L -34 -22 Z" fill="${dark}" opacity="0.3"/>`;
+  s += `<path d="M -28 -4 L -34 -4 L -42 -11 L -37 -11 Z" fill="${col}"/>`;
+  s += `<path d="M -28 4 L -34 4 L -42 11 L -37 11 Z" fill="${col}"/>`;
+  if (cfg.isBomber) {
+    const nac = [[4,-14],[-3,-22],[4,14],[-3,22]];
+    for (const [nx, ny] of nac) s += `<ellipse cx="${nx}" cy="${ny}" rx="7" ry="2.6" fill="#2a2a2a"/>`;
+    for (const [nx, ny] of nac) s += `<circle cx="${nx + 7}" cy="${ny}" r="1.6" fill="#111"/>`;
+    s += `<path d="M 34 -2 L 40 0 L 38 2 L 34 2 Z" fill="#bcdef2" fill-opacity="0.55"/>`;
+    s += `<path d="M 34 0 L 40 0" stroke="#3a5a72" stroke-width="0.4" fill="none"/>`;
+  }
+  if (cfg.isPlayer) {
+    s += `<circle cx="6" cy="0" r="7" fill="#1a4fa0"/>`;
+    s += `<circle cx="6" cy="0" r="5" fill="#e8c840"/>`;
+    s += `<circle cx="6" cy="0" r="3" fill="#1a4fa0"/>`;
+    s += `<text x="-31" y="-10" font-family="monospace" font-weight="bold" font-size="5" fill="#e8c840">${cfg.code || '03'}</text>`;
+  } else {
+    const r = 5, ir = 2, pts = 5, sx = 6, sy = 0;
+    let starD = '';
+    for (let i = 0; i < pts * 2; i++) {
+      const a = (i * Math.PI) / pts - Math.PI / 2;
+      const ri = i % 2 === 0 ? r : ir;
+      const px = (sx + Math.cos(a) * ri).toFixed(2);
+      const py = (sy + Math.sin(a) * ri).toFixed(2);
+      starD += (i === 0 ? 'M ' : 'L ') + px + ' ' + py + ' ';
+    }
+    starD += 'Z';
+    s += `<path d="${starD}" fill="#cc2020"/>`;
+  }
+  return s;
+}
+
+function renderHangarBigPlane() {
+  const big = document.getElementById('hangarPlaneBig');
+  if (!big) return;
+  const cfg = HANGAR_PLANES.find(p => p.id === hangarSelectedPlane) || HANGAR_PLANES[0];
+  big.innerHTML = `<g transform="translate(230 120) scale(4)" stroke-linejoin="round" stroke-linecap="round">${planeSvgInner(cfg)}</g>`;
+}
+
+let hangarInfoTab = 'info';
+function renderHangarInfo() {
+  const cfg = HANGAR_PLANES.find(p => p.id === hangarSelectedPlane) || HANGAR_PLANES[0];
+  const liveryCol = cfg.col || '#4e6428';
+  const rows = [
+    ['MODEL',   cfg.name],
+    ['CODE',    cfg.code || '--'],
+    ['CLASS',   cfg.isBomber ? 'BOMBER' : 'FIGHTER'],
+    ['LIVERY',  `<span class="swatch" style="background:${liveryCol}"></span>`],
+    ['TOP SPD', MAX_SPD],
+    ['THRUST',  THRUST_MAX],
+    ['STALL',   STALL],
+    ['PITCH',   PITCH_RATE + '°/s'],
+    ['MAX ALT', MAX_ALT],
+    ['DRAG',    DRAG_COEF.toFixed(2)],
+    ['HP',      5],
+    ['BULLET',  BULLET_SPD],
+    ['AMMO',    '∞'],
+  ];
+  const tableHtml = `<table>${rows.map(r => `<tr><td class="label">${r[0]}</td><td class="val">${r[1]}</td></tr>`).join('')}</table>`;
+  document.querySelectorAll('.hangar-info-panel').forEach(panel => {
+    const body = panel.querySelector('.hangar-info-body');
+    if (!body) return;
+    panel.querySelectorAll('.hangar-info-tab').forEach(t =>
+      t.classList.toggle('active', t.dataset.tab === hangarInfoTab));
+    body.innerHTML = hangarInfoTab === 'info' ? `<div class="info-text">PLANE</div>` : tableHtml;
+  });
+}
+
+function setupHangarInfoTabs() {
+  document.querySelectorAll('.hangar-info-panel .hangar-info-tab').forEach(btn => {
+    btn.onclick = () => {
+      hangarInfoTab = btn.dataset.tab;
+      renderHangarInfo();
+    };
+  });
+}
+
+function buildHangarPlaneList() {
+  const list = document.getElementById('hangarPlaneList');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const cfg of HANGAR_PLANES) {
+    const cell = document.createElement('div');
+    cell.className = 'hangar-plane' + (cfg.id === hangarSelectedPlane ? ' selected' : '');
+    cell.dataset.id = cfg.id;
+    cell.innerHTML =
+      `<svg viewBox="0 0 92 64" xmlns="http://www.w3.org/2000/svg">` +
+      `<g transform="translate(46 32) scale(1.05)" stroke-linejoin="round" stroke-linecap="round">${planeSvgInner(cfg)}</g>` +
+      `</svg>` +
+      `<span class="name">${cfg.name}</span>`;
+    cell.addEventListener('click', () => selectHangarPlane(cfg.id, true));
+    list.appendChild(cell);
+  }
+  setupHangarPlaneScroll();
+}
+
+function centerSelectedHangarPlane(smooth) {
+  const viewport = document.getElementById('hangarPlanesViewport');
+  if (!viewport) return;
+  const sel = viewport.querySelector('.hangar-plane.selected');
+  if (!sel) return;
+  const target = sel.offsetLeft + sel.offsetWidth / 2 - viewport.clientWidth / 2;
+  viewport.scrollTo({ left: Math.max(0, target), behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function selectHangarPlane(id, smooth) {
+  const idx = HANGAR_PLANES.findIndex(p => p.id === id);
+  if (idx < 0) return;
+  hangarSelectedPlane = id;
+  const list = document.getElementById('hangarPlaneList');
+  if (list) list.querySelectorAll('.hangar-plane').forEach(el => el.classList.toggle('selected', el.dataset.id === id));
+  renderHangarBigPlane();
+  renderHangarInfo();
+  centerSelectedHangarPlane(smooth);
+  const arrowL = document.getElementById('hangarArrowL');
+  const arrowR = document.getElementById('hangarArrowR');
+  if (arrowL) arrowL.disabled = idx <= 0;
+  if (arrowR) arrowR.disabled = idx >= HANGAR_PLANES.length - 1;
+}
+
+let hangarRefreshArrows = null;
+function setupHangarPlaneScroll() {
+  const arrowL = document.getElementById('hangarArrowL');
+  const arrowR = document.getElementById('hangarArrowR');
+  if (!arrowL || !arrowR) return;
+  arrowL.onclick = () => {
+    const idx = HANGAR_PLANES.findIndex(p => p.id === hangarSelectedPlane);
+    if (idx > 0) selectHangarPlane(HANGAR_PLANES[idx - 1].id, true);
+  };
+  arrowR.onclick = () => {
+    const idx = HANGAR_PLANES.findIndex(p => p.id === hangarSelectedPlane);
+    if (idx < HANGAR_PLANES.length - 1) selectHangarPlane(HANGAR_PLANES[idx + 1].id, true);
+  };
+  hangarRefreshArrows = () => selectHangarPlane(hangarSelectedPlane, false);
+  hangarRefreshArrows();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderHangarBigPlane();
+  buildHangarPlaneList();
+  setupHangarInfoTabs();
+});
+
+function fadeAudio(audio, toVol, ms, onDone) {
+  if (!audio) { if (onDone) onDone(); return; }
+  if (audio._fadeRaf) cancelAnimationFrame(audio._fadeRaf);
+  const fromVol = audio.volume;
+  const start = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - start) / ms);
+    audio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * t));
+    if (t < 1) audio._fadeRaf = requestAnimationFrame(step);
+    else { audio._fadeRaf = null; if (onDone) onDone(); }
+  };
+  audio._fadeRaf = requestAnimationFrame(step);
+}
+
+function showHangar() {
+  if (hangarBusy) return;
+  hangarBusy = true;
+  OL.style.transition = 'transform 1.4s ease, opacity 1.4s ease';
+  OL.classList.add('slide-out-r');
+  FADER.classList.add('show');
+  fadeAudio(menuMusicAudio, 0, HANGAR_FADE, () => {
+    if (menuMusicAudio) menuMusicAudio.pause();
+  });
+  setTimeout(() => {
+    HM.classList.add('open');
+    if (hangarRefreshArrows) requestAnimationFrame(hangarRefreshArrows);
+    if (!hangarMusicAudio) {
+      hangarMusicAudio = new Audio('freesound_community-automotive-factory-general-atmosphere-2-23970.mp3');
+      hangarMusicAudio.loop = true;
+    }
+    hangarMusicAudio.volume = 0;
+    hangarMusicAudio.muted = muted;
+    const hp = hangarMusicAudio.play();
+    if (hp && hp.catch) hp.catch(err => console.warn('hangar music play blocked:', err));
+    fadeAudio(hangarMusicAudio, menuMusicVol, HANGAR_FADE);
+  }, HANGAR_FADE);
+  setTimeout(() => {
+    FADER.classList.remove('show');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => { HM.classList.add('slide-in'); });
+    });
+  }, HANGAR_FADE + HANGAR_HOLD);
+  setTimeout(() => { hangarBusy = false; }, HANGAR_FADE + HANGAR_HOLD + HANGAR_FADE);
+}
+function hideHangar() {
+  if (hangarBusy) return;
+  hangarBusy = true;
+  FADER.classList.add('show');
+  HM.classList.remove('slide-in');
+  fadeAudio(hangarMusicAudio, 0, HANGAR_FADE, () => {
+    if (hangarMusicAudio) hangarMusicAudio.pause();
+  });
+  setTimeout(() => {
+    HM.classList.remove('open');
+    OL.style.transition = 'none';
+    OL.classList.remove('slide-out-r');
+    void OL.offsetWidth;
+    OL.style.transition = '';
+    if (menuMusicAudio) {
+      menuMusicAudio.volume = 0;
+      const mp = menuMusicAudio.play();
+      if (mp && mp.catch) mp.catch(err => console.warn('menu music resume blocked:', err));
+      fadeAudio(menuMusicAudio, menuMusicVol, HANGAR_FADE);
+    }
+  }, HANGAR_FADE);
+  setTimeout(() => { FADER.classList.remove('show'); }, HANGAR_FADE + HANGAR_HOLD);
+  setTimeout(() => { hangarBusy = false; }, HANGAR_FADE + HANGAR_HOLD + HANGAR_FADE);
+}
+
+function showGameOver() {
+  showEndOverlay('SHOT DOWN', `Wave reached: ${wave}`);
+}
+
+function showDefenceVictory() {
+  if (!running) return;
+  showEndOverlay('BOMBER SAFE', 'You held them off for 30 seconds.');
+}
+
+function showEndOverlay(title, subline) {
+  running = false;
+  if (animId) { cancelAnimationFrame(animId); animId = null; }
+  startMenuScene();
+  OL.style.background = '';
+  OL.style.opacity = '0';
+  OL.innerHTML = `
+    <h1>${title}</h1>
+    <p style="font-size:22px;margin:12px 0;color:#e8c840">Score: ${score}</p>
+    <p>${subline}</p>
+    <button class="start-btn"    onclick="startGame()">FLY AGAIN</button>
+    <button class="hangar-btn"   onclick="goMainMenuWithFade()">MAIN MENU</button>
+  `;
+  OL.style.display = 'flex';
+  requestAnimationFrame(() => requestAnimationFrame(() => { OL.style.opacity = '1'; }));
+}
+
+// ── factories ─────────────────────────────────────────────────
+function makePlayer() {
+  return {
+    x: 0, y: 400,
+    heading: 0,      // free full-circle degrees: 0=right, 90=up, ±180=left, -90=down
+    speed: 646, vx: 646, vy: 0,
+    throttle: 0.75,
+    hp: 5, maxHp: 5,
+    shootCD: 0,
+    stallTimer: 0, stalled: false, throttleLockTimer: 0,
+    flipCD: 0,
+    dead: false,
+    invTimer: 0,
+    ammo: 10, maxAmmo: 10,
+    reloadTimer: 0,
+    missileCount: 1, missileReload: 0, lockedTarget: null, lockingTarget: null, lockTimer: 0,
+    lockBeepIdx: 0, lockTone: null,
+    borderTimer: 0,
+  };
+}
+
+function makeBomber() {
+  const spd = MAX_SPD * 0.72;    // bomber cruises 20% slower than before (was 0.9 * MAX_SPD)
+  return {
+    x: player.x + 700,
+    y: 4000,
+    heading: 0,
+    angle: 0,            // alias used by enemy targeting code paths
+    vx: spd, vy: 0,
+    speed: spd,
+    hp: 20, maxHp: 20,
+    invTimer: 0,
+    dead: false,
+    isBomber: true,
+  };
+}
+
+function flipPlayer() {
+  if (player.flipCD > 0) return;
+  if (player.speed > 700) return;
+  let h = 180 - player.heading;
+  if (h >  180) h -= 360;
+  if (h < -180) h += 360;
+  player.heading = h;
+  player.vx = -player.vx;  // mirror velocity so speed is preserved and stall isn't triggered
+  player.flipCD = 0.3;
+}
+
+function flipEnemy(e) {
+  let a = 180 - e.angle;
+  if (a >  180) a -= 360;
+  if (a < -180) a += 360;
+  e.angle = a;
+  e.vx    = -e.vx;
+  e.flipCD = 0.4;
+}
+
+function makeClouds() {
+  return Array.from({ length: 110 }, () => ({
+    x: rand(-WORLD_HW, WORLD_HW),
+    y: rand(2000, MAX_ALT - 200),
+    r: rand(180, 480),
+    alpha: rand(0.12, 0.38),
+  }));
+}
+
+function spawnDefenceEnemy() {
+  // enemies always come from BEHIND the bomber and chase it
+  if (!bomber) return;
+  const facingRight = Math.cos(deg2rad(bomber.heading)) >= 0;
+  const behindDir   = facingRight ? -1 : 1;        // spawn opposite to bomber facing
+  const eAngle      = facingRight ? 0 : 180;       // enemies fly same direction as bomber
+  const eSpd        = 760;
+  // spawn just OUTSIDE the bomber's play-zone border so enemies have to fly in
+  const spawnX = bomber.x + behindDir * rand(BOMBER_PLAY_RADIUS + 200, BOMBER_PLAY_RADIUS + 1200);
+  enemies.push({
+    x: spawnX,
+    y: bomber.y + rand(-350, 350),
+    angle: eAngle,
+    speed: eSpd,
+    vx: Math.cos(deg2rad(eAngle)) * eSpd,
+    vy: Math.sin(deg2rad(eAngle)) * eSpd,
+    throttle: 0.85,
+    stallTimer: 0, stalled: false, throttleLockTimer: 0,
+    hp: 1, maxHp: 1,
+    mode: 'chase',
+    shootCD: rand(0.5, 2),
+    missileCD: rand(8, 15),
+    aimLockTimer: 0,
+    flipCD: 0,
+    borderTimer: 0,
+    patrolDir: facingRight ? 1 : -1,
+    orbitDir: Math.random() < 0.5 ? 1 : -1,
+    botId: ++botCounter,
+    spawnedWave: wave,
+  });
+}
+
+function spawnDefenceWave() {
+  // initial defence spawn: fill the field to DEFENCE_ENEMY_COUNT. After this,
+  // the update loop tops the count back up one-at-a-time as enemies are killed.
+  if (!bomber) return;
+  wave++;
+  while (enemies.length < DEFENCE_ENEMY_COUNT) spawnDefenceEnemy();
+}
+
+function updateBomber(dt) {
+  if (!bomber || bomber.dead) return;
+  if (bomber.invTimer > 0) bomber.invTimer -= dt;
+  bomber.x += bomber.vx * dt;     // map is infinite in defence mode — no wrap
+  bomber.heading = bomber.vx >= 0 ? 0 : 180;
+  bomber.angle   = bomber.heading;
+}
+
+function killBomber() {
+  if (!bomber || bomber.dead) return;
+  bomber.dead = true;
+  spawnDyingPlane(bomber.x, bomber.y, bomber.vx, bomber.vy, bomber.heading, false, true);
+  setTimeout(showBomberLost, 1500);
+}
+
+function showBomberAbandoned() {
+  if (!running) return;
+  showEndOverlay('BOMBER ABANDONED', 'You strayed too far from the bomber.');
+}
+
+function showBomberLost() {
+  if (!running) return;
+  showEndOverlay('BOMBER LOST', 'You failed to defend the bomber.');
+}
+
+function nextWave() {
+  wave++;
+  const count = Math.min(2 + wave, 8);
+  const hp    = wave > 3 ? 2 : 1;
+  const margin = 500;
+  const minX   = -WORLD_HW + margin;
+  const maxX   =  WORLD_HW - margin;
+  for (let i = 0; i < count; i++) {
+    let side = Math.random() < 0.5 ? 1 : -1;
+    // flip side if the chosen direction has no room before the wall
+    if (side > 0 && player.x + 700 > maxX) side = -1;
+    if (side < 0 && player.x - 700 < minX) side =  1;
+    const eAngle = side > 0 ? 0 : 180;
+    const eSpd   = 646;
+    const spawnX = Math.max(minX, Math.min(maxX, player.x + side * rand(700, 2000)));
+    enemies.push({
+      x: spawnX,
+      y: rand(300, MAX_ALT - 400),
+      angle: eAngle,
+      speed: eSpd,
+      vx: Math.cos(deg2rad(eAngle)) * eSpd,
+      vy: Math.sin(deg2rad(eAngle)) * eSpd,
+      throttle: 0.75,
+      stallTimer: 0, stalled: false, throttleLockTimer: 0,
+      hp, maxHp: hp,
+      mode: 'patrol',
+      shootCD: rand(0.5, 2),
+      missileCD: rand(8, 15),
+      aimLockTimer: 0,
+      flipCD: 0,
+      borderTimer: 0,
+      patrolDir: side,
+      orbitDir: Math.random() < 0.5 ? 1 : -1,
+      botId: ++botCounter,
+      spawnedWave: wave,
+    });
+  }
+}
+
+// ── update ────────────────────────────────────────────────────
+function update(dt) {
+  // In 1v1 the round only ends if BOTH planes are down — keep updating so the
+  // surviving player keeps flying. Otherwise, a single dead player freezes the world.
+  const allDown = gameMode === '1v1'
+    ? (player.dead && (!player2 || player2.dead))
+    : player.dead;
+  if (allDown) {
+    updateDyingPlanes(dt);
+    updateParticles(dt);
+    for (let i = killNotices.length - 1; i >= 0; i--) {
+      killNotices[i].life -= dt;
+      if (killNotices[i].life <= 0) killNotices.splice(i, 1);
+    }
+    camera();
+    if (incomingTone) stopIncomingTone();
+    return;
+  }
+  if (!player.dead) updatePlayer(dt);
+  if (gameMode === '1v1' && player2 && !player2.dead) updatePlayer(dt, player2, P2_CTRL);
+  updateBomber(dt);
+  updateEnemies(dt);
+  updateBullets(dt);
+  updateMissiles(dt);
+  updateDyingPlanes(dt);
+  updateParticles(dt);
+  for (let i = killNotices.length - 1; i >= 0; i--) {
+    killNotices[i].life -= dt;
+    if (killNotices[i].life <= 0) killNotices.splice(i, 1);
+  }
+  camera();
+  // incoming-missile alert tone
+  const incoming = missiles.some(m => !m.fromPlayer);
+  if (incoming && !incomingTone && !player.dead) { ensureAC(); startIncomingTone(); }
+  else if ((!incoming || player.dead) && incomingTone) stopIncomingTone();
+  // lock-on: 1-second charge on closest on-screen enemy
+  if (gameMode === '1v1') {
+    // 1v1: each player can lock on the opposing player using world-space cone test
+    // (avoids relying on the global camera, which only matches one viewport)
+    updateLockOn1v1(player, player2);
+    if (player2) updateLockOn1v1(player2, player);
+  } else if (!player.dead) {
+    let best = null, bestD = Infinity;
+    for (const e of enemies) {
+      const [sx, sy] = toScr(e.x, e.y);
+      if (sx > 0 && sx < W && sy > 0 && sy < H) {
+        const d = Math.hypot(sx - W/2, sy - H/2);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+    }
+    const p = player;
+    const missileReady = p.missileCount > 0 && p.missileReload <= 0;
+    if (best !== p.lockingTarget) {
+      p.lockingTarget = best; p.lockTimer = 0; p.lockedTarget = null;
+      p.lockBeepIdx = 0;
+      stopLockTone();
+    }
+    if (p.lockingTarget) {
+      p.lockTimer = Math.min(p.lockTimer + lastDt, 1.0);
+      if (missileReady) {
+        const beepTimes = [0.0, 0.33, 0.66];
+        while (p.lockBeepIdx < beepTimes.length && p.lockTimer >= beepTimes[p.lockBeepIdx]) {
+          sndLockBeep();
+          p.lockBeepIdx++;
+        }
+        if (p.lockTimer >= 1.0 && !p.lockTone) {
+          ensureAC();
+          p.lockTone = startLockTone();
+        }
+      } else {
+        stopLockTone();
+      }
+      if (p.lockTimer >= 1.0) p.lockedTarget = p.lockingTarget;
+      else p.lockedTarget = null;
+    } else {
+      p.lockTimer = 0; p.lockedTarget = null;
+      p.lockBeepIdx = 0;
+      stopLockTone();
+    }
+  } else {
+    stopLockTone();
+  }
+  if (gameMode === 'defence') {
+    // rolling refill: keep DEFENCE_ENEMY_COUNT alive as long as the bomber is up
+    if (bomber && !bomber.dead && enemies.length < DEFENCE_ENEMY_COUNT) {
+      spawnDefenceEnemy();
+    }
+  } else if (gameMode !== '1v1' && enemies.length === 0 && !dyingPlanes.some(d => !d.isPlayer)) {
+    nextWave();
+  }
+
+  // defence-mode survival timer
+  if (gameMode === 'defence' && running && !player.dead && bomber && !bomber.dead) {
+    defenceTimer = Math.max(0, defenceTimer - dt);
+    if (defenceTimer <= 0) showDefenceVictory();
+
+    // soft border that follows the bomber — leave it for too long and the mission fails
+    const distToBomber = Math.hypot(player.x - bomber.x, player.y - bomber.y);
+    if (distToBomber > BOMBER_PLAY_RADIUS) {
+      outOfBoundsTimer += dt;
+      if (outOfBoundsTimer >= BOMBER_LEAVE_LIMIT) showBomberAbandoned();
+    } else {
+      outOfBoundsTimer = 0;
+    }
+  }
+}
+
+const P1_CTRL = { thrUp: 'KeyW', thrDn: 'KeyS', pUp: 'KeyA', pDn: 'KeyD', shoot: 'Space' };
+const P2_CTRL = { thrUp: 'ArrowUp', thrDn: 'ArrowDown', pUp: 'ArrowLeft', pDn: 'ArrowRight', shoot: 'KeyL' };
+
+function updatePlayer(dt, p, ctrl) {
+  p = p || player;
+  ctrl = ctrl || P1_CTRL;
+  if (p.dead) return;
+
+  // throttle
+  if (keys.has(ctrl.thrUp)) p.throttle = Math.min(1, p.throttle + 0.55 * dt);
+  if (keys.has(ctrl.thrDn)) p.throttle = Math.max(0, p.throttle - 0.55 * dt);
+
+  // pUp = turn left (CCW), pDn = turn right (CW) — pitch rate scales down at high speed
+  const pitchEff = PITCH_RATE * Math.max(0.2, 1 - (p.speed / MAX_SPD) * 0.8);
+  if (keys.has(ctrl.pUp)) p.heading += pitchEff * dt;
+  if (keys.has(ctrl.pDn)) p.heading -= pitchEff * dt;
+
+  // derive speed from world-space velocity
+  const speed    = Math.hypot(p.vx, p.vy);
+  p.speed        = speed;
+  const liftFrac = Math.min(1, speed / STALL);
+
+  // stall: nose tracks actual velocity direction so the plane falls nose-first
+  const prevStalled = p.stalled;
+  p.stalled = speed < STALL;
+  if (prevStalled && !p.stalled) p.throttleLockTimer = 0.7;  // 0.7 s spool-up after recovery
+  if (!p.stalled && p.throttleLockTimer > 0) p.throttleLockTimer -= dt;
+
+  if (p.stalled) {
+    p.stallTimer += dt;
+    if (p.stallTimer > 0.4) {
+      const velDeg = rad2deg(Math.atan2(p.vy, p.vx));
+      const diff   = angleDiff(p.heading, velDeg);
+      p.heading   += Math.min(Math.abs(diff), 140 * dt) * Math.sign(diff);
+    }
+  } else {
+    p.stallTimer = Math.max(0, p.stallTimer - dt * 2.5);
+  }
+
+  // normalise heading to [-180, 180]
+  p.heading = ((p.heading + 180) % 360 + 360) % 360 - 180;
+
+  // world-space physics: thrust along heading, drag opposing velocity,
+  // gravity always down, lift perpendicular to velocity (cancels gravity at cruise speed)
+  const hdgX   = Math.cos(deg2rad(p.heading));
+  const hdgY   = Math.sin(deg2rad(p.heading));
+  const nvx    = speed > 0.1 ? p.vx / speed : hdgX;
+  const nvy    = speed > 0.1 ? p.vy / speed : hdgY;
+  const thrust = (p.stalled || p.throttleLockTimer > 0) ? 0 : p.throttle * THRUST_MAX;
+
+  // lift always points straight up, scaled by horizontal airspeed
+  // (wings generate lift from horizontal flow only — zero at vertical, full at level)
+  const hLift = GRAVITY * Math.min(1, Math.abs(p.vx) / STALL);
+
+  p.vx += (hdgX * thrust - nvx * speed * DRAG_COEF) * dt;
+  p.vy += (hdgY * thrust - nvy * speed * DRAG_COEF - GRAVITY + hLift) * dt;
+
+  const newSpd = Math.hypot(p.vx, p.vy);
+  if (newSpd > MAX_SPD) { p.vx *= MAX_SPD / newSpd; p.vy *= MAX_SPD / newSpd; }
+
+  // snap velocity to heading; exchange kinetic↔potential energy along flight path
+  if (!p.stalled) {
+    const alignSpd = Math.hypot(p.vx, p.vy);
+    const altDrain  = GRAVITY * 0.2 * Math.sin(deg2rad(p.heading)) * dt;
+    const finalSpd  = Math.max(0, Math.min(MAX_SPD, alignSpd - altDrain));
+    p.vx = Math.cos(deg2rad(p.heading)) * finalSpd;
+    p.vy = Math.sin(deg2rad(p.heading)) * finalSpd;
+  }
+
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+
+  // horizontal world boundary — no hitbox, auto-flip once you cross the wall
+  // (skipped in defence mode where the map is infinite)
+  if (gameMode !== 'defence') {
+    const outR = p.x >  WORLD_HW && p.vx > 0;
+    const outL = p.x < -WORLD_HW && p.vx < 0;
+    if (outR || outL) p.borderTimer += dt;
+    else p.borderTimer = 0;
+    if (p.borderTimer > 3) {
+      let h = 180 - p.heading;
+      if (h >  180) h -= 360;
+      if (h < -180) h += 360;
+      p.heading = h;
+      p.vx = -p.vx;
+      p.borderTimer = 0;
+    }
+  } else {
+    p.borderTimer = 0;
+  }
+
+  // ground
+  if (p.y <= GROUND_Y) { p.y = GROUND_Y; killPlayer(false, null, p); return; }
+  // ceiling: no hard border — thin air above MAX_ALT forces a stall (skipped in defence mode)
+  if (gameMode !== 'defence' && p.y >= MAX_ALT) p.stalled = true;
+
+  // cactus collision
+  for (const [cx, th, hw] of trees) {
+    if (p.y < th && Math.abs(p.x - cx) < hw * 0.35 + 18) { killPlayer(false, null, p); return; }
+  }
+
+  // cooldowns
+  if (p.flipCD   > 0) p.flipCD   -= dt;
+  if (p.invTimer > 0) p.invTimer -= dt;
+  if (p.missileReload > 0) {
+    p.missileReload -= dt;
+    if (p.missileReload <= 0) { p.missileReload = 0; p.missileCount = 1; }
+  }
+
+  // shoot / reload
+  if (p.reloadTimer > 0) {
+    p.reloadTimer -= dt;
+    if (p.reloadTimer <= 0) { p.reloadTimer = 0; p.ammo = p.maxAmmo; }
+  }
+  p.shootCD -= dt;
+  if (keys.has(ctrl.shoot) && p.shootCD <= 0 && p.ammo > 0 && p.reloadTimer <= 0) {
+    firePlayerBullet(p);
+    p.ammo--;
+    p.shootCD = 0.18;
+    if (p.ammo === 0) p.reloadTimer = 5;
+  }
+}
+
+function updateEnemies(dt) {
+  // In defence mode the enemies pursue ONLY the bomber and ignore the player entirely.
+  // In survival mode they pursue the player as before.
+  const target = (gameMode === 'defence' && bomber && !bomber.dead) ? bomber : player;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e  = enemies[i];
+    const dx = target.x - e.x;
+    const dy = target.y - e.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (e.mode === 'patrol' && dist < 900)  e.mode = 'chase';
+    if (e.mode === 'chase'  && dist > 1400) e.mode = 'patrol';
+
+    // ── smart AI targeting ────────────────────────────────────
+    if (e.flipCD > 0) e.flipCD -= dt;
+
+    // auto-flip once past the wall — matches player border behavior
+    // (skipped in defence mode where the map is infinite)
+    if (gameMode !== 'defence') {
+      const outR = e.x >  WORLD_HW && e.vx > 0;
+      const outL = e.x < -WORLD_HW && e.vx < 0;
+      if (outR || outL) e.borderTimer += dt;
+      else e.borderTimer = 0;
+      if (!e.stalled && e.flipCD <= 0 && e.borderTimer > 3) {
+        flipEnemy(e);
+        e.borderTimer = 0;
+      }
+    } else {
+      e.borderTimer = 0;
+    }
+
+    const facingRight   = Math.cos(deg2rad(e.angle)) >= 0;
+    const climbAngle    = facingRight ? 25 : 155;
+    const diveAngle     = facingRight ? -25 : -155;
+    // predictive ground collision: seconds until y=180 at current vy
+    const timeToGround  = e.vy < -20 ? (e.y - 180) / (-e.vy) : 999;
+    const emergencyUp   = e.y < 200 || timeToGround < 0.9;
+    const softAvoid     = e.y < 700 || timeToGround < 2.5;
+    // predictive ceiling collision: seconds until y=MAX_ALT at current vy
+    // (defence mode has no enforced ceiling — enemies need to be able to climb
+    // up to the bomber's altitude, which sits right at MAX_ALT)
+    const timeToCeil    = e.vy > 20 ? (MAX_ALT - e.y) / e.vy : 999;
+    const emergencyDown = gameMode !== 'defence' && (e.y > MAX_ALT - 200 || timeToCeil < 0.9);
+    const softAvoidCeil = gameMode !== 'defence' && (e.y > MAX_ALT - 700 || timeToCeil < 2.5);
+    // horizontal wall awareness — soft blend far out, hard turn close to or past wall
+    // buffers sized for the player-matched turn rate (≥ ~2× turn radius at top speed)
+    // (in defence mode the map is infinite, so the walls are reported as effectively far away)
+    const wallBuffer    = 2200;
+    const wallHardZone  = 1100;
+    const wallDistR     = gameMode === 'defence' ? Infinity : WORLD_HW - e.x;
+    const wallDistL     = gameMode === 'defence' ? Infinity : e.x + WORLD_HW;
+    const headingOutR   = wallDistR < wallBuffer && facingRight;
+    const headingOutL   = wallDistL < wallBuffer && !facingRight;
+    const wallAvoid     = headingOutR || headingOutL;
+    const wallHardTurn  = (wallDistR < wallHardZone && facingRight) ||
+                          (wallDistL < wallHardZone && !facingRight);
+
+    // turn rate matches the player's speed-scaled pitch rate
+    const turnRate = PITCH_RATE * Math.max(0.2, 1 - (e.speed / MAX_SPD) * 0.8);
+    let targetAngle;
+
+    if (emergencyUp) {
+      targetAngle = climbAngle;
+    } else if (emergencyDown) {
+      targetAngle = diveAngle;
+    } else if (e.stalled || e.throttleLockTimer > 0) {
+      targetAngle = facingRight ? 12 : 168;
+    } else if (wallHardTurn) {
+      targetAngle = e.x > 0 ? 180 : 0;
+    } else if (e.mode === 'chase') {
+      // Lead targeting: aim where the target will be when bullet arrives
+      const ttt   = Math.min(dist / BULLET_SPD, 1.0);
+      const leadX = target.x + (target.vx || 0) * ttt;
+      const leadY = target.y + (target.vy || 0) * ttt;
+      targetAngle = rad2deg(Math.atan2(leadY - e.y, leadX - e.x));
+      // Bomber-only steering: actively work to get on the bomber's six. Aim at a
+      // "tail slot" point behind the bomber at its altitude until the enemy is
+      // roughly on its tail; only then fall through to the lead-aim angle so the
+      // enemy actually starts shooting. Border-fear still wins outside the play
+      // zone so the enemy doesn't drift out of bounds.
+      if (target === bomber) {
+        const bombDx     = e.x - bomber.x;
+        const bombDy     = e.y - bomber.y;
+        const bombDist   = Math.hypot(bombDx, bombDy);
+        const FEAR_R     = BOMBER_PLAY_RADIUS - 350;
+        const bomberFacing = bomber.vx >= 0 ? 1 : -1;
+        const tailX      = bomber.x - bomberFacing * 550;     // six o'clock point
+        const tailY      = bomber.y;
+        const aheadOfTail = (e.x - tailX) * bomberFacing;     // >0 means past slot toward bomber
+        const offTailY    = Math.abs(e.y - tailY);
+        // Off-slot if the enemy has crept past the slot toward the bomber, or is
+        // too high/low to be on the tail line. In either case, steer for the slot
+        // instead of straight at the bomber so the approach comes in from behind.
+        const offSlot = aheadOfTail > 50 || offTailY > 220;
+        if (offSlot) {
+          targetAngle = rad2deg(Math.atan2(tailY - e.y, tailX - e.x));
+        }
+        if (bombDist > FEAR_R) {
+          targetAngle = rad2deg(Math.atan2(-bombDy, -bombDx));
+        }
+      }
+      if (softAvoid) {
+        const u = Math.min(1, timeToGround < 2.5
+          ? (2.5 - timeToGround) / 1.6
+          : (700 - e.y) / 500);
+        targetAngle += angleDiff(targetAngle, climbAngle) * u;
+      }
+      if (softAvoidCeil) {
+        const u = Math.min(1, timeToCeil < 2.5
+          ? (2.5 - timeToCeil) / 1.6
+          : (e.y - (MAX_ALT - 700)) / 500);
+        targetAngle += angleDiff(targetAngle, diveAngle) * u;
+      }
+      if (wallAvoid) {
+        const wd = headingOutR ? wallDistR : wallDistL;
+        const u  = Math.min(1, (wallBuffer - wd) / (wallBuffer - wallHardZone));
+        const inwardAngle = e.x > 0 ? 180 : 0;
+        targetAngle += angleDiff(targetAngle, inwardAngle) * u;
+      }
+    } else {
+      // Patrol: hold altitude band 600–1800; flip patrol dir before hitting wall
+      if (headingOutR) e.patrolDir = -1;
+      if (headingOutL) e.patrolDir =  1;
+      if      (e.y < 600)  targetAngle = climbAngle;
+      else if (e.y > 1800) targetAngle = facingRight ? -6 : -174;
+      else                 targetAngle = e.patrolDir > 0 ? 0 : 180;
+    }
+
+    const aDiff = angleDiff(e.angle, targetAngle);
+    let aSign = Math.sign(aDiff);
+    // wall avoidance turns through the upper arc (climbing), never diving —
+    // unless the ceiling is close, in which case let the natural shorter path win
+    if (wallHardTurn && !emergencyDown && !softAvoidCeil && Math.sin(deg2rad(e.angle)) < 0.95) {
+      aSign = e.x > 0 ? 1 : -1;
+    }
+    e.angle += Math.min(Math.abs(aDiff), turnRate * dt) * aSign;
+    e.angle  = ((e.angle + 180) % 360 + 360) % 360 - 180;
+
+    // ── enemy physics (mirrors player) ───────────────────────
+    const eSpd = Math.hypot(e.vx, e.vy);
+    e.speed    = eSpd;
+
+    // stall detection + throttle lock — also stalls at the ceiling like the player
+    // (skipped in defence mode so enemies can climb to the bomber's altitude)
+    const ePrevStalled = e.stalled;
+    e.stalled = eSpd < STALL;
+    if (gameMode !== 'defence' && e.y >= MAX_ALT) e.stalled = true;
+    if (ePrevStalled && !e.stalled) e.throttleLockTimer = 0.7;
+    if (!e.stalled && e.throttleLockTimer > 0) e.throttleLockTimer -= dt;
+
+    if (e.stalled) {
+      e.stallTimer += dt;
+      if (e.stallTimer > 0.4) {
+        const eVelDeg = rad2deg(Math.atan2(e.vy, e.vx));
+        const eDiff   = angleDiff(e.angle, eVelDeg);
+        e.angle      += Math.min(Math.abs(eDiff), 140 * dt) * Math.sign(eDiff);
+      }
+    } else {
+      e.stallTimer = Math.max(0, e.stallTimer - dt * 2.5);
+    }
+    e.angle = ((e.angle + 180) % 360 + 360) % 360 - 180;
+
+    // throttle control (defence mode only): use throttle to slot in behind the
+    // bomber. If the enemy has drifted in FRONT of the bomber, cut throttle so
+    // the bomber overtakes them; otherwise burn harder the further behind they are.
+    if (gameMode === 'defence') {
+      if (e.stalled) {
+        e.throttle = 0;
+      } else if (bomber && !bomber.dead) {
+        const bomberFacing  = bomber.vx >= 0 ? 1 : -1;
+        const aheadOfBomber = (e.x - bomber.x) * bomberFacing;   // >0 means in front
+        if (aheadOfBomber > -50) {
+          e.throttle = 0;            // even with the bomber or ahead — cut throttle entirely
+        } else if (-aheadOfBomber > 1500) {
+          e.throttle = 0.95;         // far behind — sprint to catch up (capped at 95%)
+        } else if (-aheadOfBomber > 800) {
+          e.throttle = 0.9;          // closing in
+        } else {
+          e.throttle = 0.5;          // attack-range slot behind the bomber — cruise to match bomber pace
+        }
+      } else {
+        e.throttle = 0.95;
+      }
+    } else {
+      e.throttle = 1;
+    }
+
+    const eHdgX  = Math.cos(deg2rad(e.angle));
+    const eHdgY  = Math.sin(deg2rad(e.angle));
+    const eNvx   = eSpd > 0.1 ? e.vx / eSpd : eHdgX;
+    const eNvy   = eSpd > 0.1 ? e.vy / eSpd : eHdgY;
+    let   eMaxSpd    = MAX_SPD;
+    const eThrustMax = THRUST_MAX;
+    // defence mode: tier the enemy speed cap by position relative to bomber, so
+    // enemies bleed speed once they reach the attack slot behind it.
+    if (gameMode === 'defence' && bomber && !bomber.dead) {
+      const bomberFacing  = bomber.vx >= 0 ? 1 : -1;
+      const aheadOfBomber = (e.x - bomber.x) * bomberFacing;
+      const bomberSpeed   = Math.hypot(bomber.vx, bomber.vy);
+      if (aheadOfBomber > -50) {
+        eMaxSpd = bomberSpeed * 0.6;            // ahead/level — bleed speed hard
+      } else if (-aheadOfBomber < 800) {
+        eMaxSpd = bomberSpeed * 0.95;           // attack slot — sit just behind bomber
+      }
+      // else: catching up — full player-equivalent cap
+    }
+    const eThrust = (e.stalled || e.throttleLockTimer > 0) ? 0 : e.throttle * eThrustMax;
+    const eHLift  = GRAVITY * Math.min(1, Math.abs(e.vx) / STALL);
+
+    e.vx += (eHdgX * eThrust - eNvx * eSpd * DRAG_COEF) * dt;
+    e.vy += (eHdgY * eThrust - eNvy * eSpd * DRAG_COEF - GRAVITY + eHLift) * dt;
+
+    const eNewSpd = Math.hypot(e.vx, e.vy);
+    if (eNewSpd > eMaxSpd) { e.vx *= eMaxSpd / eNewSpd; e.vy *= eMaxSpd / eNewSpd; }
+
+    // snap velocity to angle; exchange kinetic↔potential energy along flight path
+    if (!e.stalled) {
+      const eAlignSpd = Math.hypot(e.vx, e.vy);
+      const eAltDrain  = GRAVITY * 0.2 * Math.sin(deg2rad(e.angle)) * dt;
+      const eFinalSpd  = Math.max(0, Math.min(eMaxSpd, eAlignSpd - eAltDrain));
+      e.vx = Math.cos(deg2rad(e.angle)) * eFinalSpd;
+      e.vy = Math.sin(deg2rad(e.angle)) * eFinalSpd;
+    }
+
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    // ceiling clamp — survival only; defence needs enemies at bomber altitude (= MAX_ALT)
+    if (gameMode !== 'defence') e.y = Math.min(MAX_ALT - 100, e.y);
+
+    // ground collision
+    if (e.y <= GROUND_Y) {
+      spawnExplosion(e.x, GROUND_Y + 30);
+      enemies.splice(i, 1);
+      continue;
+    }
+    // cactus collision
+    let hitCactus = false;
+    for (const [cx, th, hw] of trees) {
+      if (e.y < th && Math.abs(e.x - cx) < hw * 0.35 + 18) { hitCactus = true; break; }
+    }
+    if (hitCactus) { spawnExplosion(e.x, e.y); enemies.splice(i, 1); continue; }
+
+    // 3-second lock-on: timer ticks only while the target sits in the firing cone
+    const tts        = Math.min(dist / BULLET_SPD, 0.7);
+    const leadX      = target.x + (target.vx || 0) * tts;
+    const leadY      = target.y + (target.vy || 0) * tts;
+    const atpLead    = rad2deg(Math.atan2(leadY - e.y, leadX - e.x));
+    const inCone     = e.mode === 'chase' && !e.stalled && Math.abs(angleDiff(e.angle, atpLead)) < 22;
+    if (inCone) e.aimLockTimer = Math.min(3, e.aimLockTimer + dt);
+    else        e.aimLockTimer = 0;
+    const locked = e.aimLockTimer >= 3;
+
+    // shoot when locked and lined up on lead position
+    e.shootCD -= dt;
+    if (locked && e.shootCD <= 0) {
+      fireEnemyBullet(e);
+      e.shootCD = rand(1.0, 2.2);
+    }
+
+    // missile launch: must be locked, in chase, roughly facing the target, not stalled
+    e.missileCD -= dt;
+    if (locked && e.missileCD <= 0 && !target.dead) {
+      const atp = rad2deg(Math.atan2(target.y - e.y, target.x - e.x));
+      if (Math.abs(angleDiff(e.angle, atp)) < 30 && dist > 350 && dist < 2200) {
+        fireEnemyMissile(e, target);
+        e.missileCD = rand(15, 25);
+      } else {
+        e.missileCD = 1.0;
+      }
+    }
+  }
+}
+
+// Simplified lock-on for 1v1 split-screen: each player can lock the other
+// when the opponent is in front (within a 35-degree cone) and inside 4000m.
+// Uses world-space rather than the global toScr because each viewport has its
+// own camera; the original screen-space test only matches a single camera.
+function updateLockOn1v1(p, opp) {
+  if (!p || p.dead || !opp || opp.dead) {
+    if (p) { p.lockingTarget = null; p.lockedTarget = null; p.lockTimer = 0; p.lockBeepIdx = 0; }
+    return;
+  }
+  const dx = opp.x - p.x, dy = opp.y - p.y;
+  const dist = Math.hypot(dx, dy);
+  const targetAngle = rad2deg(Math.atan2(dy, dx));
+  const inCone = dist < 4000 && Math.abs(angleDiff(p.heading, targetAngle)) < 35;
+  if (!inCone) {
+    p.lockingTarget = null; p.lockedTarget = null; p.lockTimer = 0; p.lockBeepIdx = 0;
+    return;
+  }
+  if (p.lockingTarget !== opp) {
+    p.lockingTarget = opp; p.lockTimer = 0; p.lockedTarget = null; p.lockBeepIdx = 0;
+  }
+  p.lockTimer = Math.min(p.lockTimer + lastDt, 1.0);
+  p.lockedTarget = p.lockTimer >= 1.0 ? opp : null;
+}
+
+function firePlayerBullet(p) {
+  sndShoot();
+  const rad = deg2rad(p.heading);
+  bullets.push({
+    x: p.x + Math.cos(rad) * 44,
+    y: p.y + Math.sin(rad) * 44,
+    vx: Math.cos(rad) * BULLET_SPD,
+    vy: Math.sin(rad) * BULLET_SPD,
+    fromPlayer: true, owner: p, life: 1.5,
+  });
+}
+
+function fireEnemyBullet(e) {
+  sndEnemyShoot();
+  const rad = deg2rad(e.angle);
+  bullets.push({
+    x: e.x + Math.cos(rad) * 44,
+    y: e.y + Math.sin(rad) * 44,
+    vx: Math.cos(rad) * BULLET_SPD,
+    vy: Math.sin(rad) * BULLET_SPD,
+    fromPlayer: false, life: 1.5,
+    firedBy: e,
+  });
+}
+
+function fireMissile(p) {
+  p = p || player;
+  const rad = deg2rad(p.heading);
+  const spd = 800;
+  missiles.push({
+    x: p.x + Math.cos(rad) * 55,
+    y: p.y + Math.sin(rad) * 55,
+    vx: Math.cos(rad) * spd + p.vx * 0.4,
+    vy: Math.sin(rad) * spd + p.vy * 0.4,
+    ang: rad,
+    target: p.lockedTarget,
+    armTimer: 1,
+    life: 4,
+    stopEngine: null,
+    fromPlayer: true,
+    owner: p,
+  });
+  p.missileCount = 0;
+  p.missileReload = 20;
+  if (p === player) stopLockTone();
+  sndMissile();
+}
+
+function fireEnemyMissile(e, target) {
+  const rad = deg2rad(e.angle);
+  const spd = 800;
+  missiles.push({
+    x: e.x + Math.cos(rad) * 55,
+    y: e.y + Math.sin(rad) * 55,
+    vx: Math.cos(rad) * spd + e.vx * 0.4,
+    vy: Math.sin(rad) * spd + e.vy * 0.4,
+    ang: rad,
+    target: target || player,
+    armTimer: 1,
+    life: 4,
+    stopEngine: null,
+    fromPlayer: false,
+    firedBy: e,
+  });
+  sndMissile();
+}
+
+function updateMissiles(dt) {
+  for (let i = missiles.length - 1; i >= 0; i--) {
+    const m = missiles[i];
+    m.life -= dt;
+    // In 1v1 a player's missile chases another player (not an enemy in the array),
+    // so fall back to a dead-flag check rather than enemies.includes().
+    const targetAlive = m.fromPlayer
+      ? (gameMode === '1v1' ? (m.target && !m.target.dead) : enemies.includes(m.target))
+      : (m.target && !m.target.dead);
+    if (!targetAlive || m.life <= 0) {
+      if (m.stopEngine) m.stopEngine();
+      spawnExplosion(m.x, m.y);
+      missiles.splice(i, 1);
+      continue;
+    }
+    if (m.armTimer > 0) {
+      const wasArming = m.armTimer > 0;
+      m.armTimer -= dt;
+      if (wasArming && m.armTimer <= 0) {
+        ensureAC();
+        m.stopEngine = startMissileEngine();
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+    } else {
+      // Homing guidance — player missiles lead the target and turn harder
+      const speed   = Math.hypot(m.vx, m.vy);
+      const turnCap = m.fromPlayer ? 240 : 90;
+      const maxSpd  = m.fromPlayer ? 1500 : 1100;
+      const accel   = m.fromPlayer ? 650 : 400;
+      let aimX = m.target.x, aimY = m.target.y;
+      if (m.fromPlayer) {
+        const dx0 = m.target.x - m.x;
+        const dy0 = m.target.y - m.y;
+        const ttt = Math.hypot(dx0, dy0) / Math.max(speed, 1);
+        aimX = m.target.x + (m.target.vx || 0) * ttt;
+        aimY = m.target.y + (m.target.vy || 0) * ttt;
+      }
+      const desiredAngle = Math.atan2(aimY - m.y, aimX - m.x);
+      const currentAngle = Math.atan2(m.vy, m.vx);
+      const diff = angleDiff(rad2deg(currentAngle), rad2deg(desiredAngle));
+      const turn = Math.min(Math.abs(diff), turnCap * dt) * Math.sign(diff);
+      const spd  = Math.min(speed + accel * dt, maxSpd);
+      const na   = currentAngle + deg2rad(turn);
+      m.vx = Math.cos(na) * spd;
+      m.vy = Math.sin(na) * spd;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+    }
+    // nose always follows velocity direction
+    m.ang = Math.atan2(m.vy, m.vx);
+    // Hit detection
+    const hitR = m.fromPlayer ? 45 : 32;
+    if (Math.hypot(m.x - m.target.x, m.y - m.target.y) < hitR) {
+      if (m.stopEngine) m.stopEngine();
+      spawnExplosion(m.x, m.y);
+      if (m.fromPlayer) {
+        m.target.hp -= 3;
+        if (m.target.hp <= 0) {
+          const idx = enemies.indexOf(m.target);
+          if (idx !== -1) {
+            const e = m.target;
+            addKillNotice(e);
+            spawnDyingPlane(e.x, e.y, e.vx, e.vy, e.angle, false);
+            enemies.splice(idx, 1);
+            score += 300 * wave;
+          } else if (gameMode === '1v1' && (m.target === player || m.target === player2)) {
+            // 1v1: missile killed the opposing player
+            killPlayer(true, m.owner, m.target);
+          }
+        }
+      } else if (m.target === bomber && bomber && !bomber.dead) {
+        if (bomber.invTimer <= 0) {
+          bomber.hp -= 3; bomber.invTimer = 0.6;
+          if (bomber.hp <= 0) killBomber();
+        }
+      } else if (player.invTimer <= 0) {
+        player.hp -= 3; player.invTimer = 1.2;
+        if (player.hp <= 0) killPlayer(true, m.firedBy);
+      }
+      missiles.splice(i, 1);
+    }
+  }
+}
+
+function updateBullets(dt) {
+  const p = player;
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x   += b.vx * dt;
+    b.y   += b.vy * dt;
+    b.life -= dt;
+    let remove = b.life <= 0;
+
+    if (!remove && b.fromPlayer) {
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        if (Math.hypot(b.x - enemies[j].x, b.y - enemies[j].y) < 28) {
+          const e = enemies[j];
+          e.hp--;
+          spawnSparks(e.x, e.y, 8);
+          if (e.hp <= 0) { addKillNotice(e); spawnDyingPlane(e.x, e.y, e.vx, e.vy, e.angle, false); enemies.splice(j, 1); score += 100 * wave; }
+          remove = true; break;
+        }
+      }
+      // 1v1: a player's bullet can hit the opposing player
+      if (!remove && gameMode === '1v1') {
+        const opp = b.owner === player ? player2 : player;
+        if (opp && !opp.dead && opp.invTimer <= 0 &&
+            Math.hypot(b.x - opp.x, b.y - opp.y) < 24) {
+          opp.hp--; opp.invTimer = 1.2;
+          spawnSparks(opp.x, opp.y, 6);
+          if (opp.hp <= 0) killPlayer(true, b.owner, opp);
+          remove = true;
+        }
+      }
+    } else if (!remove && !b.fromPlayer) {
+      // bomber hit — hitbox sized to match the visible 10x sprite
+      if (bomber && !bomber.dead && bomber.invTimer <= 0 &&
+          Math.hypot(b.x - bomber.x, b.y - bomber.y) < 370) {
+        bomber.hp--; bomber.invTimer = 0.15;
+        spawnSparks(bomber.x, bomber.y, 6);
+        if (bomber.hp <= 0) killBomber();
+        remove = true;
+      }
+      // player hit — disabled in defence mode (enemies attack only the bomber)
+      if (!remove && gameMode !== 'defence' && !p.dead && p.invTimer <= 0 &&
+          Math.hypot(b.x - p.x, b.y - p.y) < 24) {
+        p.hp--; p.invTimer = 1.2;
+        spawnSparks(p.x, p.y, 6);
+        if (p.hp <= 0) killPlayer(true, b.firedBy);
+        remove = true;
+      }
+    }
+
+    // cactus blocks bullets
+    if (!remove) {
+      for (const [cx, th, hw] of trees) {
+        if (b.y > 0 && b.y < th && Math.abs(b.x - cx) < hw * 0.35) {
+          spawnSparks(b.x, b.y, 3);
+          remove = true; break;
+        }
+      }
+    }
+
+    if (remove) bullets.splice(i, 1);
+  }
+}
+
+function spawnDyingPlane(x, y, vx, vy, heading, isPlayer, isBomber = false, planeId = null) {
+  spawnExplosion(x, y);
+  dyingPlanes.push({
+    x, y, vx, vy, heading,
+    isPlayer,
+    isBomber,
+    planeId,
+    timer: 0,
+    smokeAcc: 0,
+    spin: rand(-60, 60),
+  });
+}
+
+function updateDyingPlanes(dt) {
+  for (let i = dyingPlanes.length - 1; i >= 0; i--) {
+    const d = dyingPlanes[i];
+    d.timer    += dt;
+    d.smokeAcc += dt;
+
+    // gravity + drag (stalled)
+    d.vy -= GRAVITY * dt;
+    d.vx *= (1 - 0.45 * dt);
+
+    // nose tracks velocity (stalled), with a small spin
+    d.heading = rad2deg(Math.atan2(d.vy, d.vx)) + d.spin * d.timer * 0.1;
+
+    // smoke + fire trail
+    while (d.smokeAcc > 0.04) {
+      d.smokeAcc -= 0.04;
+      particles.push({
+        x: d.x + rand(-6, 6), y: d.y + rand(-4, 4),
+        vx: rand(-15, 15) - d.vx * 0.04, vy: rand(20, 70),
+        life: rand(0.9, 1.6), maxLife: 1.6,
+        r: rand(5, 9), color: '#444', type: 'smoke',
+      });
+      if (d.timer > 0.6) {
+        particles.push({
+          x: d.x + rand(-4, 4), y: d.y + rand(-4, 4),
+          vx: rand(-30, 30), vy: rand(-30, 30),
+          life: rand(0.2, 0.5), maxLife: 0.5,
+          r: rand(3, 6),
+          color: Math.random() < 0.5 ? '#ff6a00' : '#ffcc00', type: 'fire',
+        });
+      }
+    }
+
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+
+    // cactus / ground impact
+    let hitCactus = false;
+    for (const [cx, th, hw] of trees) {
+      if (d.y < th && Math.abs(d.x - cx) < hw * 0.35 + 18) { hitCactus = true; break; }
+    }
+    if (d.y <= GROUND_Y || hitCactus) {
+      spawnExplosion(d.x, Math.max(d.y, GROUND_Y + 30));
+      sndGroundImpact();
+      dyingPlanes.splice(i, 1);
+      if (d.isPlayer && gameMode !== '1v1') setTimeout(showGameOver, 1500);
+    }
+  }
+}
+
+function addKillNotice(e) {
+  killNotices.push({
+    text: `Killed: Bot ${e.botId} (Wave ${wave})`,
+    life: 3, maxLife: 3,
+  });
+}
+
+function killPlayer(animate, killer, who) {
+  who = who || player;
+  if (who.dead) return;
+  who.dead = true;
+  if (who === player) {
+    stopLockTone();
+    stopIncomingTone();
+  }
+  for (const m of missiles) {
+    if (m.stopEngine) { m.stopEngine(); m.stopEngine = null; }
+  }
+  if (killer && killer.botId != null) {
+    killNotices.push({
+      text: `Destroyed by: Bot ${killer.botId} (Wave ${wave})`,
+      life: 6, maxLife: 6,
+    });
+  }
+  if (gameMode !== '1v1') {
+    canvas.style.filter = 'blur(4px) brightness(0.45) saturate(0.7)';
+    canvas.style.transition = 'filter 0.6s ease-out';
+  }
+  if (animate) {
+    spawnDyingPlane(who.x, who.y, who.vx, who.vy, who.heading, true, false, who.planeId);
+  } else {
+    spawnExplosion(who.x, who.y);
+    if (gameMode !== '1v1') setTimeout(showGameOver, 1800);
+  }
+}
+
+function spawnExplosion(x, y) {
+  sndExplosion();
+  for (let i = 0; i < 30; i++) {
+    const a = rand(0, Math.PI * 2), s = rand(40, 280);
+    particles.push({
+      x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+      life: rand(0.4, 1.3), maxLife: 1.3,
+      r: rand(3, 9), color: Math.random() < 0.5 ? '#ff6a00' : '#ffe000', type: 'fire',
+    });
+  }
+  particles.push({ type: 'ring', x, y, r: 10, life: 0.5, maxLife: 0.5 });
+}
+
+function spawnSparks(x, y, n) {
+  sndHit();
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), s = rand(60, 180);
+    particles.push({
+      x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+      life: rand(0.15, 0.45), maxLife: 0.45,
+      r: rand(2, 5), color: '#fff', type: 'spark',
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    if (p.type === 'ring') { p.r += 280 * dt; continue; }
+    if (p.type === 'smoke') {
+      p.x  += p.vx * dt;
+      p.y  += p.vy * dt;
+      p.vx *= (1 - 0.5 * dt);
+      p.vy *= (1 - 0.5 * dt);
+      p.r  += 14 * dt;
+      continue;
+    }
+    p.x  += p.vx * dt;
+    p.y  += p.vy * dt;
+    p.vy -= 55 * dt;
+  }
+}
+
+function camera() {
+  const tx = player.x, ty = player.y;
+  camX += (tx - camX) * 0.07;
+  camY += (ty - camY) * 0.07;
+  const camYMax = gameMode === 'defence' ? Infinity : MAX_ALT + H;
+  camY  = Math.max(H * 0.30, Math.min(camYMax, camY));
+  if (gameMode === '1v1' && player2) {
+    cam2X += (player2.x - cam2X) * 0.07;
+    cam2Y += (player2.y - cam2Y) * 0.07;
+    cam2Y  = Math.max(H * 0.30, Math.min(camYMax, cam2Y));
+  }
+  ensureTreeChunks();
+}
+
+// ── render ────────────────────────────────────────────────────
+function render() {
+  if (gameMode === '1v1' && player2) {
+    // Split-screen: render the world twice — left half for player 1, right half
+    // for player 2. We swap camX/camY and override W so the existing render code
+    // (which is full-screen-aware) renders into a half-width viewport without
+    // each pass having to know about clipping.
+    const fullW = W;
+    const halfW = Math.floor(fullW / 2);
+    ctx.clearRect(0, 0, fullW, H);
+
+    // left viewport — player 1
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, halfW, H); ctx.clip();
+    activePlayer = player;
+    W = halfW;
+    renderScene(player);
+    ctx.restore();
+
+    // right viewport — player 2 (translate so toScr's W/2 lands in the right half)
+    W = fullW;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(halfW, 0, fullW - halfW, H); ctx.clip();
+    ctx.translate(halfW, 0);
+    W = fullW - halfW;
+    const c1x = camX, c1y = camY;
+    camX = cam2X; camY = cam2Y;
+    activePlayer = player2;
+    renderScene(player2);
+    camX = c1x; camY = c1y;
+    W = fullW;
+    activePlayer = player;
+    ctx.restore();
+
+    // viewport divider
+    ctx.fillStyle = '#000'; ctx.fillRect(halfW - 2, 0, 4, H);
+    ctx.fillStyle = '#e8c840'; ctx.fillRect(halfW - 1, 0, 2, H);
+    return;
+  }
+  activePlayer = player;
+  renderScene(player);
+}
+
+function renderScene(focus) {
+  ctx.clearRect(0, 0, W, H);
+
+  // sky
+  const altFrac = Math.max(0, Math.min(1, camY / MAX_ALT));
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, lerpColor('#1e5fa8', '#0a2348', altFrac));
+  grad.addColorStop(1, lerpColor('#a8d8ff', '#cfe7ff', 1 - altFrac));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // stars at altitude
+  if (altFrac > 0.45) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min((altFrac - 0.45) * 1.2, 0.7)})`;
+    for (const s of starField) ctx.fillRect(s[0] * W, s[1] * H, 1.5, 1.5);
+  }
+
+  // ceiling band — hidden in defence mode
+  if (gameMode !== 'defence') {
+    const [, ceilY] = toScr(0, MAX_ALT);
+    if (ceilY > 0) {
+      ctx.fillStyle = 'rgba(25,8,55,0.55)';
+      ctx.fillRect(0, 0, W, ceilY);
+      ctx.strokeStyle = '#7744ee'; ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(0, ceilY); ctx.lineTo(W, ceilY); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // horizontal world walls (same style as ceiling) — hidden in defence mode
+  if (gameMode !== 'defence') {
+    const [leftX]  = toScr(-WORLD_HW, 0);
+    const [rightX] = toScr( WORLD_HW, 0);
+    if (leftX > 0) {
+      ctx.fillStyle = 'rgba(25,8,55,0.55)';
+      ctx.fillRect(0, 0, leftX, H);
+      ctx.strokeStyle = '#7744ee'; ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(leftX, 0); ctx.lineTo(leftX, H); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (rightX < W) {
+      ctx.fillStyle = 'rgba(25,8,55,0.55)';
+      ctx.fillRect(rightX, 0, W - rightX, H);
+      ctx.strokeStyle = '#7744ee'; ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(rightX, 0); ctx.lineTo(rightX, H); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // mountains (drawn before ground so ground fill covers their bases)
+  const [, gndY] = toScr(0, GROUND_Y);
+  drawMountainLayer(mountainsDistant, '#2e2218', 0.08);
+  drawMountainLayer(mountainsFar,     '#4e3820', 0.20);
+  drawMountainLayer(mountainsMid,     '#6a4a22', 0.38);
+  drawMountainLayer(mountainsNear,    '#7a5628', 0.55);
+  drawMountainLayer(mountainsFront,   '#5a3e18', 0.72);
+
+  // ground
+  if (gndY <= H) {
+    ctx.fillStyle = '#c4a040';
+    ctx.fillRect(0, gndY, W, H - gndY);
+ctx.strokeStyle = '#e8b840'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, gndY); ctx.lineTo(W, gndY); ctx.stroke();
+  }
+  drawCacti(gndY);
+
+  // clouds
+  for (const cl of clouds) {
+    const [sx, sy] = toScr(cl.x, cl.y);
+    if (sx < -350 || sx > W + 350 || sy < -250 || sy > H + 250) continue;
+    ctx.save(); ctx.globalAlpha = cl.alpha; ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, cl.r, cl.r * 0.38, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx - cl.r * 0.38, sy - cl.r * 0.14, cl.r * 0.52, cl.r * 0.33, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx + cl.r * 0.42, sy - cl.r * 0.1, cl.r * 0.48, cl.r * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.restore();
+  }
+
+  // particles
+  for (const p of particles) {
+    const [sx, sy] = toScr(p.x, p.y);
+    const frac = p.life / p.maxLife;
+    ctx.save(); ctx.globalAlpha = frac;
+    if (p.type === 'ring') {
+      ctx.strokeStyle = '#ff8800'; ctx.lineWidth = 3 * frac;
+      ctx.beginPath(); ctx.arc(sx, sy, p.r, 0, Math.PI * 2); ctx.stroke();
+    } else if (p.type === 'smoke') {
+      ctx.globalAlpha = frac * 0.55;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(sx, sy, p.r, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(sx, sy, p.r * (p.type === 'fire' ? 1 : frac), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // bullets
+  for (const b of bullets) {
+    const [sx, sy] = toScr(b.x, b.y);
+    ctx.save();
+    ctx.fillStyle = ctx.shadowColor = b.fromPlayer ? '#ffe040' : '#ff4040';
+    ctx.shadowBlur = 7;
+    ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // missiles
+  for (const m of missiles) {
+    const [sx, sy] = toScr(m.x, m.y);
+    const offScreen = sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40;
+    if (offScreen && !m.fromPlayer) {
+      const a = Math.atan2(sy - H/2, sx - W/2);
+      const r = Math.min(W, H) * 0.32;
+      const ex = W/2 + Math.cos(a) * r;
+      const ey = H/2 + Math.sin(a) * r;
+      ctx.save();
+      ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = '#000';
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -8); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('MSL', ex, ey - 18);
+      ctx.restore();
+      continue;
+    }
+    ctx.save();
+    ctx.translate(sx, sy); ctx.rotate(m.ang);
+    const armed = m.armTimer <= 0;
+    ctx.shadowColor = '#ff6600'; ctx.shadowBlur = armed ? 10 : 4;
+    ctx.fillStyle = armed ? '#ff4400' : '#884400';
+    ctx.fillRect(-8, -1, 5, 2);   // exhaust
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = m.fromPlayer ? '#d0d0d0' : '#202020';
+    ctx.fillRect(-3, -2, 13, 4);   // body
+    ctx.fillStyle = m.fromPlayer ? '#cc8800' : '#000';
+    ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(4, -2.5); ctx.lineTo(4, 2.5); ctx.closePath(); ctx.fill(); // nose
+    ctx.restore();
+  }
+
+  // lock indicator on target
+  // In 1v1 the lock target is the other player (not in `enemies`), so allow it through.
+  if (!focus.dead && focus.lockingTarget &&
+      (enemies.includes(focus.lockingTarget) || gameMode === '1v1')) {
+    const locked = focus.lockedTarget === focus.lockingTarget;
+    const prog   = focus.lockTimer; // 0..1
+    const [lsx, lsy] = toScr(focus.lockingTarget.x, focus.lockingTarget.y);
+    const blink  = Math.floor(performance.now() / 160) % 2 === 0;
+    // brackets close in as progress increases: start at c=52, end at c=28
+    const c   = locked ? 28 : Math.round(52 - prog * 24);
+    const len = 9;
+    ctx.save();
+    ctx.strokeStyle = locked ? (blink ? '#ff3300' : '#ff9900') : '#ffcc00';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lsx-c, lsy-c+len); ctx.lineTo(lsx-c, lsy-c); ctx.lineTo(lsx-c+len, lsy-c);
+    ctx.moveTo(lsx+c-len, lsy-c); ctx.lineTo(lsx+c, lsy-c); ctx.lineTo(lsx+c, lsy-c+len);
+    ctx.moveTo(lsx+c, lsy+c-len); ctx.lineTo(lsx+c, lsy+c); ctx.lineTo(lsx+c-len, lsy+c);
+    ctx.moveTo(lsx-c+len, lsy+c); ctx.lineTo(lsx-c, lsy+c); ctx.lineTo(lsx-c, lsy+c-len);
+    ctx.stroke();
+    ctx.fillStyle = locked ? (blink ? '#ff3300' : '#ff9900') : '#ffcc00';
+    ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(locked ? 'LOCK' : 'LOCKING', lsx, lsy - c - 5);
+    if (!locked) {
+      // progress arc
+      ctx.strokeStyle = '#ffcc00'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(lsx, lsy, c - 6, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // enemies + off-screen indicators — drawn here in survival, deferred to after the
+  // bomber in defence so enemies stay visible when overlapping the giant bomber sprite
+  if (gameMode !== 'defence') drawEnemiesAndIndicators();
+
+  // dying planes (smoking, spinning toward ground)
+  for (const d of dyingPlanes) {
+    const [sx, sy] = toScr(d.x, d.y);
+    const fr = Math.cos(deg2rad(d.heading)) >= 0;
+    const pitch = fr ? d.heading : (d.heading > 0 ? 180 - d.heading : -180 - d.heading);
+    const darken = Math.min(0.85, d.timer * 0.45);
+    drawPlane(sx, sy, pitch, fr, d.isPlayer, darken, d.isBomber, d.planeId);
+  }
+
+  // bomber play-zone border — same wall styling as the survival-mode walls,
+  // filling everything outside the circle around the bomber
+  if (bomber && !bomber.dead) {
+    const [bcx, bcy] = toScr(bomber.x, bomber.y);
+    const danger = outOfBoundsTimer > 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(25,8,55,0.55)';
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.arc(bcx, bcy, BOMBER_PLAY_RADIUS, 0, Math.PI * 2);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = danger ? '#ff3030' : '#7744ee';
+    ctx.lineWidth   = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.arc(bcx, bcy, BOMBER_PLAY_RADIUS, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // own plane (drawn with the focus player's picked plane colors)
+  if (!focus.dead) {
+    const [sx, sy] = toScr(focus.x, focus.y);
+    const blink = focus.invTimer > 0 && Math.floor(focus.invTimer * 10) % 2 === 0;
+    if (!blink) {
+      const pfr = Math.cos(deg2rad(focus.heading)) >= 0;
+      const pp  = pfr ? focus.heading : (focus.heading > 0 ? 180 - focus.heading : -180 - focus.heading);
+      drawPlane(sx, sy, pp, pfr, true, 0, false, focus.planeId);
+    }
+  }
+
+  // 1v1 opponent — drawn with the OPPONENT'S picked plane colors so each
+  // player's chosen livery is visible in both viewports. Off-screen indicator
+  // points to them when they're out of the frame.
+  if (gameMode === '1v1') {
+    const opp = focus === player ? player2 : player;
+    if (opp && !opp.dead) {
+      const [osx, osy] = toScr(opp.x, opp.y);
+      const onScreen = osx > -120 && osx < W + 120 && osy > -120 && osy < H + 120;
+      if (onScreen) {
+        const oblink = opp.invTimer > 0 && Math.floor(opp.invTimer * 10) % 2 === 0;
+        if (!oblink) {
+          const ofr = Math.cos(deg2rad(opp.heading)) >= 0;
+          const op  = ofr ? opp.heading : (opp.heading > 0 ? 180 - opp.heading : -180 - opp.heading);
+          drawPlane(osx, osy, op, ofr, true, 0, false, opp.planeId);
+        }
+      } else {
+        const a  = Math.atan2(osy - H/2, osx - W/2);
+        const r  = Math.min(W, H) * 0.28;
+        const ex = W/2 + Math.cos(a) * r;
+        const ey = H/2 + Math.sin(a) * r;
+        ctx.save();
+        ctx.translate(ex, ey); ctx.rotate(a);
+        ctx.fillStyle = '#ff4444';
+        ctx.beginPath(); ctx.moveTo(12,0); ctx.lineTo(-7,-7); ctx.lineTo(-7,7); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        const dist = Math.round(Math.hypot(focus.x - opp.x, focus.y - opp.y));
+        ctx.fillStyle = '#ff4444'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(dist + 'm', ex, ey - 16);
+        ctx.textAlign = 'left';
+      }
+    }
+  }
+
+  // bomber (defence-mode escort target) — drawn LAST so it's on the top layer
+  if (bomber && !bomber.dead) {
+    const [bsx, bsy] = toScr(bomber.x, bomber.y);
+    if (bsx > -800 && bsx < W + 800 && bsy > -500 && bsy < H + 500) {
+      const bfr = Math.cos(deg2rad(bomber.heading)) >= 0;
+      const blink = bomber.invTimer > 0 && Math.floor(bomber.invTimer * 20) % 2 === 0;
+      if (!blink) drawPlane(bsx, bsy, bomber.heading, bfr, true, 0, true);
+      // bomber HP bar above the sprite
+      const barW = 320, barH = 10;
+      const barY = bsy - 320;
+      ctx.fillStyle = '#400'; ctx.fillRect(bsx - barW/2, barY, barW, barH);
+      ctx.fillStyle = bomber.hp > bomber.maxHp * 0.4 ? '#3aff7a' : '#ff5050';
+      ctx.fillRect(bsx - barW/2, barY, barW * Math.max(0, bomber.hp / bomber.maxHp), barH);
+      ctx.strokeStyle = '#222'; ctx.lineWidth = 1;
+      ctx.strokeRect(bsx - barW/2, barY, barW, barH);
+      ctx.fillStyle = '#aef'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('BOMBER  ' + bomber.hp + '/' + bomber.maxHp, bsx, barY - 4);
+      ctx.textAlign = 'left';
+    } else {
+      // off-screen indicator pointing toward the bomber (green to distinguish from enemies)
+      const a  = Math.atan2(bsy - H/2, bsx - W/2);
+      const r  = Math.min(W, H) * 0.34;
+      const ex = W/2 + Math.cos(a) * r;
+      const ey = H/2 + Math.sin(a) * r;
+      ctx.save();
+      ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = '#55ff88';
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -8); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#55ff88'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('BOMBER ' + Math.round(Math.hypot(player.x - bomber.x, player.y - bomber.y)) + 'm', ex, ey - 16);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  if (gameMode === 'defence') drawEnemiesAndIndicators();
+
+  drawHUD(focus);
+  drawWarnings(focus);
+}
+
+function drawEnemiesAndIndicators() {
+  const indicators = [];
+  for (const e of enemies) {
+    const [sx, sy] = toScr(e.x, e.y);
+    if (sx < -120 || sx > W + 120 || sy < -120 || sy > H + 120) {
+      const dist = Math.hypot(player.x - e.x, player.y - e.y);
+      const a    = Math.atan2(sy - H/2, sx - W/2);
+      const r    = Math.min(W, H) * 0.28;
+      indicators.push({ ex: W/2 + Math.cos(a)*r, ey: H/2 + Math.sin(a)*r, a, dist });
+      continue;
+    }
+    const fr = Math.cos(deg2rad(e.angle)) >= 0;
+    const ePitch = fr ? e.angle : (e.angle > 0 ? 180 - e.angle : -180 - e.angle);
+    drawPlane(sx, sy, ePitch, fr, false);
+    if (e.maxHp > 1) {
+      const bw = 40, bh = 5;
+      ctx.fillStyle = '#500'; ctx.fillRect(sx - bw/2, sy - 38, bw, bh);
+      ctx.fillStyle = '#f44'; ctx.fillRect(sx - bw/2, sy - 38, bw * e.hp / e.maxHp, bh);
+    }
+  }
+  indicators.sort((a, b) => a.dist - b.dist);
+  ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+  for (let i = 0; i < indicators.length; i++) {
+    const { ex, ey, a, dist } = indicators[i];
+    let overlapped = false;
+    for (let j = 0; j < i; j++) {
+      if (Math.hypot(ex - indicators[j].ex, ey - indicators[j].ey) < 40) { overlapped = true; break; }
+    }
+    const alpha = overlapped ? 0.22 : 0.92;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(ex, ey); ctx.rotate(a);
+    ctx.fillStyle = '#ff4444';
+    ctx.beginPath(); ctx.moveTo(12,0); ctx.lineTo(-7,-7); ctx.lineTo(-7,7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ff4444';
+    ctx.fillText(Math.round(dist) + 'm', ex, ey - 16);
+    ctx.restore();
+  }
+  ctx.textAlign = 'left';
+}
+
+// ── plane sprite ──────────────────────────────────────────────
+// Canonical orientation: nose points in +x direction.
+// For facingRight: rotate(-deg2rad(angle))
+// For facingLeft:  scale(-1,1) + rotate(PI - deg2rad(angle))
+// (derived from canvas transform algebra so any angle works correctly)
+function drawPlane(sx, sy, angle, facingRight, isPlayer, darken = 0, isBomber = false, planeId = null) {
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (!facingRight) ctx.scale(-1, 1);
+  ctx.rotate(-deg2rad(angle));
+  if (isBomber) ctx.scale(10, 10);
+
+  const burn = '#0a0806';
+  let col  = isBomber ? '#3d4a2a' : (isPlayer ? '#4e6428' : '#7a1c1c');
+  let dark = isBomber ? '#262d18' : (isPlayer ? '#33431a' : '#5a1010');
+  let lite = isBomber ? '#566834' : (isPlayer ? '#667a34' : '#962424');
+  let playerCode = '03';
+  if (isPlayer && !isBomber) {
+    // Explicit planeId wins over the global (used for 1v1 where each player
+    // has their own picked plane). Falls back to hangarSelectedPlane.
+    const id = planeId || hangarSelectedPlane;
+    const cfg = HANGAR_PLANES.find(p => p.id === id);
+    if (cfg) {
+      if (cfg.col)  col  = cfg.col;
+      if (cfg.dark) dark = cfg.dark;
+      if (cfg.lite) lite = cfg.lite;
+      if (cfg.code) playerCode = cfg.code;
+    }
+  }
+  let nose = '#181818';
+  let canopy = '#a8d4ee';
+  if (darken > 0) {
+    col    = lerpColor(col,    burn, darken);
+    dark   = lerpColor(dark,   burn, darken);
+    lite   = lerpColor(lite,   burn, darken);
+    nose   = lerpColor(nose,   burn, darken);
+    canopy = lerpColor(canopy, burn, darken);
+  }
+
+  // ── wings first (drawn behind fuselage so root is hidden) ──
+  // Mid-mounted: root attaches at y ≈ ±3 (fuselage centre-height).
+  // Fuselage (drawn next) covers the y=0‥±3 overlap, giving mid-mount look.
+  ctx.fillStyle = col;
+  // upper wing
+  ctx.beginPath();
+  ctx.moveTo( 13, -3);   // root leading
+  ctx.lineTo(  1, -3);   // root trailing
+  ctx.lineTo( -7, -28);  // tip trailing  (sweeps back)
+  ctx.lineTo(  7, -28);  // tip leading
+  ctx.closePath(); ctx.fill();
+  // lower wing (mirror)
+  ctx.beginPath();
+  ctx.moveTo( 13,  3);
+  ctx.lineTo(  1,  3);
+  ctx.lineTo( -7,  28);
+  ctx.lineTo(  7,  28);
+  ctx.closePath(); ctx.fill();
+  // wing edge shading
+  ctx.fillStyle = dark; ctx.globalAlpha = 0.4;
+  ctx.beginPath(); ctx.moveTo(1,-3); ctx.lineTo(-7,-28); ctx.lineTo(-3,-28); ctx.lineTo(4,-3); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(1, 3); ctx.lineTo(-7, 28); ctx.lineTo(-3, 28); ctx.lineTo(4, 3); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // ── fuselage (drawn over wing root) ───────────────────────
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-34,  0);      // tail top
+  ctx.lineTo(-28, -5);      // tail-fin base
+  ctx.lineTo( -4, -7);      // forward fuselage top
+  ctx.lineTo( 18, -8);      // cockpit hump
+  ctx.lineTo( 26, -7);
+  ctx.lineTo( 33, -3);      // nose taper top
+  ctx.lineTo( 40,  0);      // nose tip
+  ctx.lineTo( 38,  3);
+  ctx.lineTo( 30,  6);
+  ctx.lineTo( 14,  7);      // belly
+  ctx.lineTo( -4,  6);
+  ctx.lineTo(-28,  5);
+  ctx.lineTo(-34,  1);
+  ctx.closePath();
+  ctx.fill();
+
+  // belly shade
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.moveTo(14, 1); ctx.lineTo(30, 1); ctx.lineTo(30, 6); ctx.lineTo(14, 7); ctx.closePath();
+  ctx.fill();
+
+  // top highlight
+  ctx.fillStyle = lite; ctx.globalAlpha = 0.3;
+  ctx.beginPath();
+  ctx.moveTo(-4, -7); ctx.lineTo(18, -8); ctx.lineTo(26, -7); ctx.lineTo(26, -5); ctx.lineTo(18, -6); ctx.lineTo(-4, -5); ctx.closePath();
+  ctx.fill(); ctx.globalAlpha = 1;
+
+  // ── nose cone ─────────────────────────────────────────────
+  ctx.fillStyle = nose;
+  ctx.beginPath();
+  ctx.moveTo(33, -3); ctx.lineTo(40, 0); ctx.lineTo(38, 3); ctx.lineTo(30, 6); ctx.lineTo(28, 2); ctx.lineTo(28, -1); ctx.closePath();
+  ctx.fill();
+
+
+  // ── cockpit canopy ────────────────────────────────────────
+  ctx.fillStyle = canopy;
+  ctx.globalAlpha = 0.82;
+  ctx.beginPath();
+  ctx.moveTo(20, -7);
+  ctx.bezierCurveTo(24, -15, 27, -15, 27, -7);
+  ctx.lineTo(25, -6);
+  ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = dark; ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(20, -7);
+  ctx.bezierCurveTo(24, -15, 27, -15, 27, -7);
+  ctx.lineTo(25, -6); ctx.closePath(); ctx.stroke();
+
+  // ── tail fin ──────────────────────────────────────────────
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-28, -5); ctx.lineTo(-34, -22); ctx.lineTo(-22, -5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = dark; ctx.globalAlpha = 0.3;
+  ctx.beginPath();
+  ctx.moveTo(-28, -5); ctx.lineTo(-32, -22); ctx.lineTo(-34, -22); ctx.lineTo(-28, -5); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // ── horizontal stabilisers ────────────────────────────────
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(-28,-4); ctx.lineTo(-34,-4); ctx.lineTo(-42,-11); ctx.lineTo(-37,-11); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-28, 4); ctx.lineTo(-34, 4); ctx.lineTo(-42, 11); ctx.lineTo(-37, 11); ctx.closePath(); ctx.fill();
+
+  // ── bomber-specific overlays ──────────────────────────────
+  if (isBomber) {
+    // four engine nacelles (two per wing) extending forward
+    ctx.fillStyle = '#2a2a2a';
+    const nac = [
+      [ 4, -14], [-3, -22],   // upper wing
+      [ 4,  14], [-3,  22],   // lower wing
+    ];
+    for (const [nx, ny] of nac) {
+      ctx.beginPath(); ctx.ellipse(nx, ny, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // propeller spinners in front of each nacelle
+    ctx.fillStyle = '#111';
+    for (const [nx, ny] of nac) {
+      ctx.beginPath(); ctx.arc(nx + 7, ny, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // glass bombardier nose
+    ctx.fillStyle = '#bcdef2'; ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(34, -2); ctx.lineTo(40, 0); ctx.lineTo(38, 2); ctx.lineTo(34, 2); ctx.closePath();
+    ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#3a5a72'; ctx.lineWidth = 0.4;
+    ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(40, 0); ctx.stroke();
+  }
+
+  // ── markings ──────────────────────────────────────────────
+  if (isPlayer) {
+    // Swedish-style roundel on wing/fuselage
+    const rx = 6, ry = 0;
+    ctx.beginPath(); ctx.arc(rx, ry, 7, 0, Math.PI*2); ctx.fillStyle='#1a4fa0'; ctx.fill();
+    ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI*2); ctx.fillStyle='#e8c840'; ctx.fill();
+    ctx.beginPath(); ctx.arc(rx, ry, 3, 0, Math.PI*2); ctx.fillStyle='#1a4fa0'; ctx.fill();
+    ctx.fillStyle = '#e8c840'; ctx.font = 'bold 5px monospace';
+    ctx.fillText(playerCode, -31, -10);
+  } else {
+    drawStar(6, 0, 5, 5, 2);
+  }
+
+  ctx.restore();
+}
+
+function drawStar(x, y, r, pts, ir) {
+  ctx.fillStyle = '#cc2020';
+  ctx.beginPath();
+  for (let i = 0; i < pts * 2; i++) {
+    const a = (i * Math.PI) / pts - Math.PI / 2;
+    const ri = i % 2 === 0 ? r : ir;
+    const px = x + Math.cos(a) * ri, py = y + Math.sin(a) * ri;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+}
+
+function drawIndicator() {} // replaced by inline indicator pass in render()
+
+// ── HUD ───────────────────────────────────────────────────────
+function drawHUD(focus) {
+  const p    = focus || player;
+  // 1v1 HUD: render at half size, anchored to the bottom half of the viewport.
+  // The transform shifts the virtual (W, H) canvas down by H/2 and scales by 0.5,
+  // so every position inside this function lands in the lower half at half size
+  // without each draw call having to know about the layout change.
+  const split = gameMode === '1v1';
+  if (split) {
+    ctx.save();
+    ctx.translate(0, H * 0.5);
+    ctx.scale(0.5, 0.5);
+  }
+  const bH   = Math.min(H * 0.46, 290);
+  const bTop = H / 2 - bH / 2;
+  const bW   = 20;   // 2x
+
+  // minimap is hidden in 1v1 — there's not enough horizontal real estate on a
+  // half-screen viewport, and the radar concept doesn't add much for a 1v1 duel
+  if (gameMode !== 'defence' && gameMode !== '1v1') drawMinimap();
+
+  const thrX = 18;
+  drawVBar(thrX, bTop, bW, bH, p.throttle, 'THR',
+    Math.round(p.throttle * 100) + '%', 'thr', null);
+
+  const spdX = thrX + bW + 18;
+  drawVBar(spdX, bTop, bW, bH, p.speed / MAX_SPD, 'SPD',
+    Math.round(p.speed), 'spd', STALL / MAX_SPD, 700 / MAX_SPD);
+
+  // In 1v1 the HUD is drawn under a 0.5x scale, so the right edge of the
+  // viewport sits at virtual x = 2*W; anchor the altitude bar there.
+  const altX = (split ? 2 * W : W) - 46;
+  drawVBar(altX, bTop, bW, bH, p.y / MAX_ALT, 'ALT',
+    Math.round(p.y), 'alt', null);
+
+  // hull pips
+  const hx = 18;
+  const hullTop = bTop + bH + 46;
+  const pipW = 30, pipH = 16, pipGap = 40;
+  const panW = p.maxHp * pipGap + 8;
+  ctx.fillStyle = 'rgba(0,10,30,0.65)';
+  ctx.fillRect(hx - 4, hullTop, panW, 48);
+  ctx.strokeStyle = '#335'; ctx.lineWidth = 1;
+  ctx.strokeRect(hx - 4, hullTop, panW, 48);
+  ctx.fillStyle = '#aef'; ctx.font = '18px monospace';
+  ctx.fillText('HULL', hx, hullTop + 18);
+  for (let i = 0; i < p.maxHp; i++) {
+    ctx.fillStyle = i < p.hp ? '#44ff88' : '#2a2a2a';
+    ctx.fillRect(hx + i * pipGap, hullTop + 26, pipW, pipH);
+  }
+
+  // ammo indicator
+  const ammoTop = hullTop + 60;
+  const reloading = p.reloadTimer > 0;
+  const ammoStr   = reloading
+    ? `RELOAD ${Math.ceil(p.reloadTimer)}s`
+    : `${String(p.ammo).padStart(2, '0')}/${p.maxAmmo}`;
+  ctx.fillStyle = 'rgba(0,10,30,0.65)';
+  ctx.fillRect(hx - 4, ammoTop, 230, 48);
+  ctx.strokeStyle = '#335'; ctx.lineWidth = 1;
+  ctx.strokeRect(hx - 4, ammoTop, 230, 48);
+  ctx.fillStyle = '#aef'; ctx.font = '18px monospace';
+  ctx.fillText('AMMO', hx, ammoTop + 18);
+  ctx.fillStyle = reloading ? '#ff9900' : (p.ammo <= 5 ? '#ff4444' : '#fff');
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText(ammoStr, hx + 90, ammoTop + 36);
+
+  // missile indicator
+  const msTop = ammoTop + 60;
+  const msReloading = p.missileReload > 0;
+  const msStr = msReloading
+    ? `RELOAD ${Math.ceil(p.missileReload)}s`
+    : (p.missileCount > 0 ? '01/01' : '00/01');
+  ctx.fillStyle = 'rgba(0,10,30,0.65)';
+  ctx.fillRect(hx - 4, msTop, 230, 48);
+  ctx.strokeStyle = '#335'; ctx.lineWidth = 1;
+  ctx.strokeRect(hx - 4, msTop, 230, 48);
+  ctx.fillStyle = '#aef'; ctx.font = '18px monospace';
+  ctx.fillText('MSSL', hx, msTop + 18);
+  ctx.fillStyle = msReloading ? '#ff9900' : (p.missileCount > 0 ? '#ff6644' : '#ff4444');
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText(msStr, hx + 90, msTop + 36);
+
+  // wave / score (top-right) — replaced with player label in 1v1
+  if (gameMode === '1v1') {
+    const label = p === player ? 'P1' : 'P2';
+    ctx.fillStyle = '#e8c840'; ctx.font = 'bold 36px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(label, W - 30, 50);
+  } else {
+    ctx.fillStyle = '#e8c840'; ctx.font = 'bold 32px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('WAVE ' + wave, W - 80, 50);
+    ctx.fillStyle = '#ccc'; ctx.font = '26px monospace';
+    ctx.fillText('SCORE ' + score, W - 80, 88);
+  }
+
+  // defence-mode survival timer (top-centre)
+  if (gameMode === 'defence') {
+    const t = Math.max(0, Math.ceil(defenceTimer));
+    ctx.textAlign = 'center';
+    ctx.fillStyle = t <= 10 ? '#ff5050' : '#e8c840';
+    ctx.font = 'bold 40px monospace';
+    ctx.fillText('DEFEND  ' + t + 's', W / 2, 56);
+  }
+
+  ctx.textAlign = 'left';
+
+  // kill notices (bottom-center, newest at bottom, stacking upward)
+  ctx.font = 'bold 30px monospace';
+  ctx.textAlign = 'center';
+  const baseY = H - 60;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < killNotices.length; i++) {
+    const n = killNotices[killNotices.length - 1 - i];
+    const a = Math.min(1, n.life);
+    const y = baseY - i * 38;
+    ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+    ctx.strokeText(n.text, W / 2, y);
+    ctx.fillStyle = `rgba(255,40,40,${a.toFixed(3)})`;
+    ctx.fillText(n.text, W / 2, y);
+  }
+  ctx.textAlign = 'left';
+
+  // controls bar
+  let controls;
+  if (gameMode === '1v1') {
+    controls = p === player
+      ? 'W/S: Throttle    A/D: Turn    SPACE: Fire    SHIFT: Missile    R: Reload'
+      : 'UP/DN: Throttle    LEFT/RIGHT: Turn    L: Fire    ;: Missile    K: Reload';
+  } else {
+    controls = 'W/S: Throttle    A/D: Turn    CAPS: Flip    SPACE: Fire    SHIFT: Missile    R: Reload    ESC: Pause';
+  }
+  ctx.font = '13px monospace';
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, H - 26, W, 26);
+  ctx.fillStyle = 'rgba(200,200,200,0.7)';
+  ctx.textAlign = 'center';
+  ctx.fillText(controls, W / 2, H - 9);
+  ctx.textAlign = 'left';
+  if (split) ctx.restore();
+}
+
+function drawMinimap() {
+  const mx = 18, my = 18, mw = 420, mh = 140;
+
+  // CRT panel
+  ctx.fillStyle = 'rgba(0,18,8,0.88)';
+  ctx.fillRect(mx, my, mw, mh);
+  ctx.strokeStyle = '#2a5a35'; ctx.lineWidth = 2;
+  ctx.strokeRect(mx, my, mw, mh);
+  ctx.strokeStyle = 'rgba(120,255,160,0.18)'; ctx.lineWidth = 1;
+  ctx.strokeRect(mx + 3, my + 3, mw - 6, mh - 6);
+
+  // in defence mode the radar is centred on the player (infinite world)
+  const radarCx = gameMode === 'defence' ? player.x : 0;
+  const wx2sx = wx => mx + ((wx - radarCx + WORLD_HW) / (WORLD_HW * 2)) * mw;
+  const wy2sy = wy => my + mh - (wy / MAX_ALT) * mh;
+
+  // phosphor grid
+  ctx.strokeStyle = 'rgba(80,200,120,0.18)'; ctx.lineWidth = 1;
+  for (let gx = -WORLD_HW + 1500; gx < WORLD_HW; gx += 1500) {
+    const x = wx2sx(radarCx + gx);
+    ctx.beginPath(); ctx.moveTo(x, my + 1); ctx.lineTo(x, my + mh - 1); ctx.stroke();
+  }
+  for (let gy = 1000; gy < MAX_ALT; gy += 1000) {
+    const y = wy2sy(gy);
+    ctx.beginPath(); ctx.moveTo(mx + 1, y); ctx.lineTo(mx + mw - 1, y); ctx.stroke();
+  }
+  // bright ground line + ceiling
+  ctx.strokeStyle = 'rgba(120,255,160,0.55)';
+  const gY = wy2sy(0);
+  ctx.beginPath(); ctx.moveTo(mx, gY); ctx.lineTo(mx + mw, gY); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,255,160,0.25)';
+  const cY = wy2sy(MAX_ALT);
+  ctx.beginPath(); ctx.moveTo(mx, cY); ctx.lineTo(mx + mw, cY); ctx.stroke();
+
+  // sweep — ping-pongs right then left
+  const T     = 6.4;                                   // full cycle (right + left)
+  const halfT = T / 2;
+  const tau   = (performance.now() / 1000) % T;
+  const movingRight = tau < halfT;
+  const sweepX = movingRight
+    ? mx + (tau / halfT) * mw
+    : mx + (1 - (tau - halfT) / halfT) * mw;
+
+  // gradient trail behind the sweep in its current direction
+  const trailW   = mw * 0.4;
+  const trailX0  = movingRight ? sweepX - trailW : sweepX;
+  const trailX1  = movingRight ? sweepX : sweepX + trailW;
+  const trailGrd = ctx.createLinearGradient(trailX0, 0, trailX1, 0);
+  trailGrd.addColorStop(movingRight ? 0 : 1, 'rgba(120,255,160,0)');
+  trailGrd.addColorStop(movingRight ? 1 : 0, 'rgba(120,255,160,0.22)');
+  ctx.fillStyle = trailGrd;
+  const drawX0 = Math.max(mx, trailX0);
+  const drawX1 = Math.min(mx + mw, trailX1);
+  if (drawX1 > drawX0) ctx.fillRect(drawX0, my + 1, drawX1 - drawX0, mh - 2);
+
+  // sweep line
+  ctx.strokeStyle = 'rgba(180,255,200,0.9)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(sweepX, my + 1); ctx.lineTo(sweepX, my + mh - 1); ctx.stroke();
+
+  // detect contacts only when sweep crosses their real column this frame
+  const now = performance.now() / 1000;
+  const prevSweepX = drawMinimap.prevSweepX ?? sweepX;
+  const sweepLo = Math.min(prevSweepX, sweepX);
+  const sweepHi = Math.max(prevSweepX, sweepX);
+  function detect(obj) {
+    const cx = wx2sx(obj.x);
+    if (cx >= sweepLo && cx <= sweepHi) {
+      obj.radarX = obj.x;
+      obj.radarY = obj.y;
+      obj.detectedAt = now;
+    }
+  }
+  for (const e of enemies)     detect(e);
+  for (const d of dyingPlanes) if (!d.isPlayer) detect(d);
+  for (const m of missiles)    if (!m.fromPlayer) detect(m);
+  drawMinimap.prevSweepX = sweepX;
+
+  // phosphor blip at last detected position; fades until next detection
+  function blip(obj, color, size) {
+    if (obj.radarX === undefined) return;
+    const sx = Math.max(mx, Math.min(mx + mw, wx2sx(obj.radarX)));
+    const sy = Math.max(my, Math.min(my + mh, wy2sy(obj.radarY)));
+    const age  = now - obj.detectedAt;
+    const glow = Math.max(0, Math.pow(1 - age / T, 1.6));
+    ctx.shadowColor = color;
+    ctx.shadowBlur  = 10 * glow;
+    ctx.fillStyle   = color;
+    ctx.globalAlpha = 0.2 + 0.8 * glow;
+    ctx.beginPath(); ctx.arc(sx, sy, size, 0, Math.PI * 2); ctx.fill();
+  }
+
+  for (const e of enemies)      blip(e, '#ff5050', 3);
+  for (const d of dyingPlanes)  if (!d.isPlayer) blip(d, '#aa4040', 2);
+  for (const m of missiles)     if (!m.fromPlayer) blip(m, '#ffaa55', 2);
+  ctx.shadowBlur  = 0;
+  ctx.globalAlpha = 1;
+
+  // bomber — always bright (ally green)
+  if (bomber && !bomber.dead) {
+    const bx = Math.max(mx, Math.min(mx + mw, wx2sx(bomber.x)));
+    const by = Math.max(my, Math.min(my + mh, wy2sy(bomber.y)));
+    ctx.shadowColor = '#55ff88'; ctx.shadowBlur = 10;
+    ctx.fillStyle = '#55ff88';
+    ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // player — always bright, no sweep fade
+  if (!player.dead) {
+    const px = Math.max(mx, Math.min(mx + mw, wx2sx(player.x)));
+    const py = Math.max(my, Math.min(my + mh, wy2sy(player.y)));
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-deg2rad(player.heading));
+    ctx.shadowColor = '#aaffcc'; ctx.shadowBlur = 12;
+    ctx.fillStyle   = '#aaffcc';
+    ctx.beginPath();
+    ctx.moveTo(6, 0); ctx.lineTo(-3, -3); ctx.lineTo(-3, 3); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.shadowBlur = 0;
+  }
+
+  // label
+  ctx.fillStyle = '#aaffcc'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'left';
+  ctx.fillText('RADAR', mx + 6, my + 13);
+}
+
+function drawVBar(x, y, w, h, frac, label, valStr, type, markFrac, flipFrac) {
+  frac = Math.max(0, Math.min(1, frac));
+
+  ctx.fillStyle = 'rgba(0,8,25,0.72)';
+  ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+  ctx.strokeStyle = '#2a3555'; ctx.lineWidth = 1;
+  ctx.strokeRect(x - 6, y - 6, w + 12, h + 12);
+
+  const fillH = frac * h;
+  const fillY = y + h - fillH;
+  const grd = ctx.createLinearGradient(0, fillY + fillH, 0, fillY);
+  if (type === 'thr') {
+    grd.addColorStop(0, '#1a8c1a');
+    grd.addColorStop(0.5, '#44cc44');
+    grd.addColorStop(1, '#88ff66');
+  } else if (type === 'spd') {
+    grd.addColorStop(0, '#1a3d8c');
+    grd.addColorStop(0.5, '#3380dd');
+    grd.addColorStop(1, '#66bbff');
+  } else {
+    grd.addColorStop(0, '#1a4f8c');
+    grd.addColorStop(1, '#44aaff');
+  }
+  ctx.fillStyle = grd;
+  ctx.fillRect(x, fillY, w, fillH);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1;
+  for (let t = 0.25; t < 1; t += 0.25) {
+    const ty = y + h - t * h;
+    ctx.beginPath(); ctx.moveTo(x, ty); ctx.lineTo(x + w, ty); ctx.stroke();
+  }
+
+  if (markFrac != null) {
+    const my = y + h - markFrac * h;
+    ctx.strokeStyle = '#ff5500'; ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(x - 8, my); ctx.lineTo(x + w + 8, my); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ff5500'; ctx.font = '16px monospace';
+    ctx.fillText('STL', x + w + 14, my + 6);
+  }
+
+  if (flipFrac != null) {
+    const my = y + h - flipFrac * h;
+    ctx.strokeStyle = '#44ddff'; ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(x - 8, my); ctx.lineTo(x + w + 8, my); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#44ddff'; ctx.font = '16px monospace';
+    ctx.fillText('FLIP', x + w + 14, my + 6);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#7aaecc'; ctx.font = '18px monospace';
+  ctx.fillText(label, x + w / 2, y + h + 26);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px monospace';
+  ctx.fillText(valStr, x + w / 2, y + h + 48);
+  ctx.textAlign = 'left';
+}
+
+// ── warnings ──────────────────────────────────────────────────
+function drawWarnings(focus) {
+  const p = focus || player;
+  if (p.dead) return;
+  // Match the half-size, lower-anchored layout used by drawHUD in 1v1.
+  const split = gameMode === '1v1';
+  if (split) {
+    ctx.save();
+    ctx.translate(0, H * 0.5);
+    ctx.scale(0.5, 0.5);
+  }
+  const blink = Math.floor(performance.now() / 280) % 2 === 0;
+  let warn = '';
+  if (p.speed < STALL) warn = p.stallTimer > 1.2 ? 'PULL UP' : 'STALL';
+  if (p.y < 130 && Math.sin(deg2rad(p.heading)) < 0) warn = 'PULL UP';
+  if (p.y >= MAX_ALT && gameMode !== 'defence') warn = 'TOO HIGH';
+  if (p.borderTimer > 0) warn = 'RETURN TO BATTLEFIELD';
+  if (warn && blink) {
+    ctx.fillStyle = '#ff2200';
+    ctx.font = warn.length > 12 ? 'bold 40px monospace' : 'bold 60px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(warn, W / 2, 90);
+    ctx.textAlign = 'left';
+  }
+  // bomber-abandonment countdown — its own rapid blink so it's clearly flashing
+  if (outOfBoundsTimer > 0) {
+    const remain = Math.max(0, BOMBER_LEAVE_LIMIT - outOfBoundsTimer);
+    const fastOn = Math.floor(performance.now() / 140) % 2 === 0;
+    ctx.save();
+    ctx.globalAlpha = fastOn ? 1.0 : 0.25;
+    ctx.fillStyle = '#ff2200';
+    ctx.font = 'bold 44px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('RETURN TO BATTLEFIELD  ' + remain.toFixed(1) + 's', W / 2, 90);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  }
+  const incoming = missiles.some(m => !m.fromPlayer);
+  if (incoming && blink) {
+    ctx.fillStyle = '#ff2200';
+    ctx.font = 'bold 36px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('INCOMING MISSILE', W / 2, 150);
+    ctx.textAlign = 'left';
+  }
+  if (split) ctx.restore();
+}
+
+// ── audio ─────────────────────────────────────────────────────
+let AC = null;
+let sfxMaster = null;
+let sfxVol = 1.0;
+let muted = false;
+
+function ensureAC() {
+  if (AC) return;
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  sfxMaster = AC.createGain();
+  sfxMaster.gain.value = sfxVol;
+  const out = AC['destination'];               // bracket access so a later text-replace doesn't touch this line
+  sfxMaster.connect(out);
+}
+
+function toggleMute() {
+  muted = !muted;
+  document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+  if (AC) muted ? AC.suspend() : AC.resume();
+  if (menuMusicAudio) menuMusicAudio.muted = muted;
+  if (hangarMusicAudio) hangarMusicAudio.muted = muted;
+  if (loadingMusicAudio) loadingMusicAudio.muted = muted;
+  if (flyBeepAudio) flyBeepAudio.muted = muted;
+  if (flyTriggerAudio) flyTriggerAudio.muted = muted;
+}
+
+function sndShoot() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  const osc = AC.createOscillator();
+  const og  = AC.createGain();
+  osc.connect(og); og.connect(sfxMaster);
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(900, t);
+  osc.frequency.exponentialRampToValueAtTime(120, t + 0.09);
+  og.gain.setValueAtTime(0.13, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  osc.start(t); osc.stop(t + 0.09);
+
+  const nb  = AC.createBuffer(1, Math.ceil(AC.sampleRate * 0.05), AC.sampleRate);
+  const nd  = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = (Math.random()*2-1) * (1 - i/nd.length);
+  const ns  = AC.createBufferSource(); ns.buffer = nb;
+  const nf  = AC.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 3500; nf.Q.value = 0.6;
+  const ng  = AC.createGain(); ng.gain.setValueAtTime(0.25, t);
+  ns.connect(nf); nf.connect(ng); ng.connect(sfxMaster);
+  ns.start(t);
+}
+
+function sndEnemyShoot() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  const osc = AC.createOscillator();
+  const og  = AC.createGain();
+  osc.connect(og); og.connect(sfxMaster);
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(500, t);
+  osc.frequency.exponentialRampToValueAtTime(80, t + 0.1);
+  og.gain.setValueAtTime(0.07, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+  osc.start(t); osc.stop(t + 0.1);
+}
+
+function sndExplosion() {
+  if (!AC) return;
+  const t    = AC.currentTime;
+  const len  = Math.ceil(AC.sampleRate * 1.3);
+  const buf  = AC.createBuffer(1, len, AC.sampleRate);
+  const d    = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 1.4);
+  const src  = AC.createBufferSource(); src.buffer = buf;
+  const lp   = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+  const g    = AC.createGain();
+  g.gain.setValueAtTime(1.8, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+  src.connect(lp); lp.connect(g); g.connect(sfxMaster);
+  src.start(t);
+}
+
+function sndGroundImpact() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  // deep noise rumble
+  const len = Math.ceil(AC.sampleRate * 1.8);
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d   = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 1.1);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const lp  = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180;
+  const g   = AC.createGain();
+  g.gain.setValueAtTime(2.2, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 1.7);
+  src.connect(lp); lp.connect(g); g.connect(sfxMaster);
+  src.start(t);
+  // sub-bass thud
+  const osc = AC.createOscillator();
+  const og  = AC.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(110, t);
+  osc.frequency.exponentialRampToValueAtTime(35, t + 0.55);
+  og.gain.setValueAtTime(0.9, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+  osc.connect(og); og.connect(sfxMaster);
+  osc.start(t); osc.stop(t + 0.72);
+}
+
+function sndHit() {
+  if (!AC) return;
+  const t   = AC.currentTime;
+  const len = Math.ceil(AC.sampleRate * 0.04);
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d   = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * (1 - i/len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const g   = AC.createGain(); g.gain.value = 0.28;
+  src.connect(g); g.connect(sfxMaster);
+  src.start(t);
+}
+
+function sndMissile() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  const osc = AC.createOscillator(); const g = AC.createGain();
+  osc.connect(g); g.connect(sfxMaster);
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(180, t);
+  osc.frequency.exponentialRampToValueAtTime(900, t + 0.35);
+  g.gain.setValueAtTime(0.22, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  osc.start(t); osc.stop(t + 0.5);
+}
+
+function startMissileEngine() {
+  if (!AC) return () => {};
+  const t = AC.currentTime;
+  // low rumble
+  const osc = AC.createOscillator();
+  const og  = AC.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(95, t);
+  og.gain.setValueAtTime(0, t);
+  og.gain.linearRampToValueAtTime(0.14, t + 0.15);
+  osc.connect(og); og.connect(sfxMaster);
+  osc.start(t);
+  // noise hiss
+  const bLen = AC.sampleRate * 2;
+  const buf  = AC.createBuffer(1, bLen, AC.sampleRate);
+  const d    = buf.getChannelData(0);
+  for (let i = 0; i < bLen; i++) d[i] = Math.random() * 2 - 1;
+  const ns = AC.createBufferSource(); ns.buffer = buf; ns.loop = true;
+  const lp = AC.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 240; lp.Q.value = 0.7;
+  const ng = AC.createGain(); ng.gain.setValueAtTime(0.09, t);
+  ns.connect(lp); lp.connect(ng); ng.connect(sfxMaster);
+  ns.start(t);
+  return () => {
+    const now = AC.currentTime;
+    og.gain.setValueAtTime(og.gain.value, now);
+    og.gain.linearRampToValueAtTime(0.0001, now + 0.12);
+    try { osc.stop(now + 0.15); } catch(e) {}
+    ng.gain.setValueAtTime(0.0001, now + 0.12);
+    try { ns.stop(now + 0.15); } catch(e) {}
+  };
+}
+
+function sndLockBeep() {
+  if (!AC) return;
+  const t   = AC.currentTime;
+  const dur = 0.18;
+  const osc = AC.createOscillator();
+  const g   = AC.createGain();
+  osc.connect(g); g.connect(sfxMaster);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(1800, t);
+  g.gain.setValueAtTime(0.18, t);
+  g.gain.setValueAtTime(0.18, t + dur - 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.start(t); osc.stop(t + dur);
+}
+
+function startLockTone() {
+  if (!AC) return null;
+  const t   = AC.currentTime;
+  const osc = AC.createOscillator();
+  const g   = AC.createGain();
+  osc.connect(g); g.connect(sfxMaster);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(2200, t);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+  osc.start(t);
+  return { osc, g };
+}
+
+let incomingTone = null;
+function startIncomingTone() {
+  if (!AC) return;
+  if (incomingTone) return;
+  const t   = AC.currentTime;
+  const osc = AC.createOscillator();
+  const g   = AC.createGain();
+  osc.connect(g); g.connect(sfxMaster);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(520, t);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.16, t + 0.05);
+  osc.start(t);
+  incomingTone = { osc, g };
+}
+
+function stopIncomingTone() {
+  if (!incomingTone || !AC) { incomingTone = null; return; }
+  const now = AC.currentTime;
+  try {
+    incomingTone.g.gain.setValueAtTime(incomingTone.g.gain.value, now);
+    incomingTone.g.gain.linearRampToValueAtTime(0.0001, now + 0.05);
+    incomingTone.osc.stop(now + 0.06);
+  } catch (e) {}
+  incomingTone = null;
+}
+
+function stopLockTone() {
+  const tone = player && player.lockTone;
+  if (!tone || !AC) { if (player) player.lockTone = null; return; }
+  const now = AC.currentTime;
+  try {
+    tone.g.gain.setValueAtTime(tone.g.gain.value, now);
+    tone.g.gain.linearRampToValueAtTime(0.0001, now + 0.05);
+    tone.osc.stop(now + 0.06);
+  } catch (e) {}
+  player.lockTone = null;
+}
+
+function sndReload() {
+  if (!AC) return;
+  const t   = AC.currentTime;
+  const osc = AC.createOscillator();
+  const g   = AC.createGain();
+  osc.connect(g); g.connect(sfxMaster);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(220, t);
+  osc.frequency.setValueAtTime(160, t + 0.04);
+  g.gain.setValueAtTime(0.18, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  osc.start(t); osc.stop(t + 0.12);
+}
+
+function sndClick() {
+  ensureAC();
+  if (!AC) return;
+  const t = AC.currentTime;
+  // mechanical mouse-switch click: two short noise ticks (down + up)
+  const tick = (when, dur, amp, hp) => {
+    const len = Math.max(1, Math.ceil(AC.sampleRate * dur));
+    const buf = AC.createBuffer(1, len, AC.sampleRate);
+    const d   = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i/len, 3);
+      d[i] = (Math.random()*2-1) * env;
+    }
+    const src = AC.createBufferSource(); src.buffer = buf;
+    const hpf = AC.createBiquadFilter(); hpf.type = 'highpass'; hpf.frequency.value = hp;
+    const bp  = AC.createBiquadFilter(); bp.type  = 'bandpass'; bp.frequency.value = 4500; bp.Q.value = 0.8;
+    const g   = AC.createGain(); g.gain.value = amp;
+    src.connect(hpf); hpf.connect(bp); bp.connect(g); g.connect(sfxMaster);
+    src.start(when);
+  };
+  tick(t,        0.006, 0.45, 1800); // down-stroke (sharper, louder)
+  tick(t + 0.045, 0.005, 0.28, 2200); // up-stroke (softer)
+}
+
+function sndHover() {
+  // Don't create the AudioContext from a hover — Chrome's autoplay policy
+  // only treats real user gestures (click/keypress/touch) as valid origins
+  // for AC creation, and a mouseover-born AC logs a warning. We just skip
+  // the hover bleep until the first click has spawned the AC.
+  if (!AC) return;
+  const t = AC.currentTime;
+  // sci-fi UI bleep: stepped square-wave pulses, sharp digital character
+  const osc = AC.createOscillator();
+  const g   = AC.createGain();
+  osc.connect(g); g.connect(sfxMaster);
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(2400, t);
+  osc.frequency.setValueAtTime(3200, t + 0.022);
+  osc.frequency.setValueAtTime(2800, t + 0.045);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.022, t + 0.003);
+  g.gain.setValueAtTime(0.022, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+  osc.start(t); osc.stop(t + 0.08);
+  // brief high-pass noise tick for digital "data" feel
+  const len = Math.ceil(AC.sampleRate * 0.012);
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d   = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 2);
+  const ns  = AC.createBufferSource(); ns.buffer = buf;
+  const hpf = AC.createBiquadFilter(); hpf.type = 'highpass'; hpf.frequency.value = 5000;
+  const ng  = AC.createGain(); ng.gain.value = 0.05;
+  ns.connect(hpf); hpf.connect(ng); ng.connect(sfxMaster);
+  ns.start(t);
+}
+
+function spawnButtonSparks(btn) {
+  // sparks live inside the button so they inherit any transform applied to it
+  // (e.g. the overlay slide-out) and travel with it.
+  if (getComputedStyle(btn).position === 'static') btn.style.position = 'relative';
+  const count = 3;
+  const dur = 520;
+  for (let i = 0; i < count; i++) {
+    const sq = document.createElement('div');
+    sq.className = 'btn-spark';
+    sq.style.opacity = '0.85';
+    sq.style.transition = `transform ${dur}ms ease-out, opacity ${dur}ms ease-out`;
+    btn.appendChild(sq);
+    const delay = i * 90;
+    setTimeout(() => requestAnimationFrame(() => {
+      const scale = 1.18 + i * 0.14;
+      sq.style.transform = `scale(${scale})`;
+      sq.style.opacity   = '0';
+    }), delay);
+    setTimeout(() => sq.remove(), dur + delay + 50);
+  }
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  if (e._delayed) return; // re-dispatched click — let it run normally
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  sndClick();
+  spawnButtonSparks(btn);
+  btn.classList.add('btn-pressed');
+  setTimeout(() => btn.classList.remove('btn-pressed'), 120);
+  setTimeout(() => {
+    const evt = new MouseEvent('click', { bubbles: true, cancelable: true, view: window });
+    evt._delayed = true;
+    btn.dispatchEvent(evt);
+  }, 20);
+}, true);
+
+document.addEventListener('mouseover', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  // mouseover fires for inner children too — only play when entering the button itself
+  if (e.relatedTarget && btn.contains(e.relatedTarget)) return;
+  sndHover();
+});
+
+// ── splash screen: click to start, then 3 s hold, fade out ─
+let menuMusicAudio = null;
+let hangarMusicAudio = null;
+let menuMusicVol = 0.1;        // adjustable from the settings panel
+
+(function setupMusicVolumeSlider() {
+  const s = document.getElementById('musicVolSlider');
+  const lbl = document.getElementById('musicVolLabel');
+  if (!s) return;
+  s.addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10) / 100;
+    menuMusicVol = v;
+    if (lbl) lbl.textContent = Math.round(v * 100) + '%';
+    if (menuMusicAudio) menuMusicAudio.volume = v;
+    if (hangarMusicAudio) hangarMusicAudio.volume = v;
+    if (loadingMusicAudio) loadingMusicAudio.volume = v;
+  });
+})();
+
+(function setupSfxVolumeSlider() {
+  const s = document.getElementById('sfxVolSlider');
+  const lbl = document.getElementById('sfxVolLabel');
+  if (!s) return;
+  s.addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10) / 100;
+    sfxVol = v;
+    if (lbl) lbl.textContent = Math.round(v * 100) + '%';
+    if (sfxMaster) sfxMaster.gain.value = v;
+  });
+})();
+
+(function setupSplash() {
+  const SP = document.getElementById('splash');
+  if (!SP) return;
+  SP.addEventListener('click', () => {
+    if (SP.dataset.clicked) return;
+    SP.dataset.clicked = '1';
+    // Create the AudioContext synchronously inside the user-gesture handler so
+    // Chrome's autoplay policy doesn't block later sound effects.
+    ensureAC();
+    // Start the music immediately, in the gesture handler, at target volume.
+    menuMusicAudio = new Audio('Top Gun.mp3');
+    menuMusicAudio.loop = true;
+    menuMusicAudio.volume = menuMusicVol;
+    menuMusicAudio.muted = muted;
+    const p = menuMusicAudio.play();
+    if (p && p.catch) p.catch(err => console.warn('Top Gun.mp3 play blocked:', err));
+
+    SP.classList.add('text-gone');            // text fades out over 0.5 s (CSS)
+    setTimeout(() => {
+      SP.classList.add('fade-out');           // black screen fades over 1 s (CSS)
+      setTimeout(() => {
+        SP.style.display = 'none';
+      }, 1000);
+    }, 4000);                                 // 4 s of black after the text is gone
+  });
+})();
+
+// ── colour helpers ────────────────────────────────────────────
+function lerpColor(c1, c2, t) {
+  const h = s => [parseInt(s.slice(1,3),16), parseInt(s.slice(3,5),16), parseInt(s.slice(5,7),16)];
+  const [r1,g1,b1] = h(c1), [r2,g2,b2] = h(c2);
+  return `rgb(${Math.round(r1+(r2-r1)*t)},${Math.round(g1+(g2-g1)*t)},${Math.round(b1+(b2-b1)*t)})`;
+}
+
+// ── static data ───────────────────────────────────────────────
+const starField    = Array.from({ length: 90 }, () => [Math.random(), Math.random()]);
+const terrainLines = Array.from({ length: 60 }, () => {
+  const x = rand(-WORLD_HW, WORLD_HW);
+  return [x, rand(0, 80), x + rand(80, 380), rand(0, 80)];
+});
+
+// mountain ridgelines — two layers, world coords [x, peakY]
+function buildRidge(spacing, minH, maxH) {
+  const pts = [];
+  for (let x = -WORLD_HW - 1000; x <= WORLD_HW + 1000; x += rand(spacing * 0.5, spacing * 1.5))
+    pts.push([x, rand(minH, maxH)]);
+  pts.sort((a, b) => a[0] - b[0]);
+  return pts;
+}
+const mountainsDistant = buildRidge(600, 500, 1100);
+const mountainsFar     = buildRidge(420, 260,  700);
+const mountainsMid     = buildRidge(300, 140,  420);
+const mountainsNear    = buildRidge(200,  60,  250);
+const mountainsFront   = buildRidge(160,  30,  130);
+
+// trees — [x, height, halfWidth] — generated on demand by chunk
+const trees = [];
+const treeChunks = new Set();
+const TREE_CHUNK = 800;
+
+function ensureTreeChunks() {
+  const lo = Math.floor((camX - W * 2) / TREE_CHUNK);
+  const hi = Math.floor((camX + W * 2) / TREE_CHUNK);
+  for (let c = lo; c <= hi; c++) {
+    if (treeChunks.has(c)) continue;
+    treeChunks.add(c);
+    const x0 = c * TREE_CHUNK;
+    for (let x = x0; x < x0 + TREE_CHUNK; x += rand(70, 200))
+      trees.push([x + rand(-25, 25), rand(45, 100), rand(10, 20)]);
+  }
+}
+
+// ── mountain + tree draw helpers ──────────────────────────────
+function drawMountainLayer(pts, col, parallax) {
+  const baseScrY = H / 2 - (0 - camY);     // screen Y of world y=0
+  ctx.beginPath();
+  ctx.moveTo(-10, Math.min(baseScrY, H + 10));
+  for (const [wx, wy] of pts) {
+    const sx = wx - camX * parallax + W / 2;  // parallax scroll
+    const sy = H / 2 - (wy - camY);
+    ctx.lineTo(sx, sy);
+  }
+  ctx.lineTo(W + 10, Math.min(baseScrY, H + 10));
+  ctx.closePath();
+  ctx.fillStyle = col;
+  ctx.fill();
+}
+
+function drawCacti(gndScrY) {
+  for (const [wx, th, hw] of trees) {
+    const sx = wx - camX + W / 2;
+    if (sx < -hw * 2 || sx > W + hw * 2) continue;
+    const by = gndScrY;
+    const tw = Math.max(4, hw * 0.26);  // trunk half-width
+
+    // main trunk
+    ctx.fillStyle = '#3a7030';
+    ctx.fillRect(sx - tw, by - th, tw * 2, th);
+    // trunk shade
+    ctx.fillStyle = '#284e20';
+    ctx.fillRect(sx, by - th, tw, th);
+
+    // left arm — horizontal out then up
+    const la = by - th * 0.58;
+    const laLen = hw * 0.65;
+    ctx.fillStyle = '#3a7030';
+    ctx.fillRect(sx - tw - laLen, la, laLen, tw * 1.8);          // horizontal
+    ctx.fillRect(sx - tw - laLen, la - th * 0.30, tw * 1.8, th * 0.30); // upright
+    ctx.fillStyle = '#284e20';
+    ctx.fillRect(sx - tw - laLen + tw * 0.9, la, tw * 0.9, tw * 1.8);
+    ctx.fillRect(sx - tw - laLen + tw * 0.9, la - th * 0.30, tw * 0.9, th * 0.30);
+
+    // right arm (only on taller cacti)
+    if (hw > 22) {
+      const ra = by - th * 0.44;
+      const raLen = hw * 0.55;
+      ctx.fillStyle = '#3a7030';
+      ctx.fillRect(sx + tw, ra - tw * 1.8, raLen, tw * 1.8);          // horizontal
+      ctx.fillRect(sx + tw + raLen - tw * 1.8, ra - tw * 1.8 - th * 0.24, tw * 1.8, th * 0.24); // upright
+      ctx.fillStyle = '#284e20';
+      ctx.fillRect(sx + tw + raLen - tw * 0.9, ra - tw * 1.8, tw * 0.9, tw * 1.8);
+      ctx.fillRect(sx + tw + raLen - tw * 0.9, ra - tw * 1.8 - th * 0.24, tw * 0.9, th * 0.24);
+    }
+  }
+}
+
+// ── menu scene (sky, sun, mountains, drifting clouds) ─────────
+let menuAnimId = null;
+let menuClouds = null;
+let menuMountainsFar  = null;
+let menuMountainsNear = null;
+let menuHills         = null;
+
+function buildMenuMountains() {
+  // pre-generate jagged ridge lines so each frame is consistent (no jitter)
+  menuMountainsFar = [];
+  for (let x = 0; x <= 1; x += 0.04) {
+    menuMountainsFar.push({ x, h: 0.07 + 0.05 * Math.abs(Math.sin(x * 14.7 + 0.3)) });
+  }
+  menuMountainsNear = [];
+  for (let x = -0.02; x <= 1.02; x += 0.035) {
+    menuMountainsNear.push({ x, h: 0.10 + 0.10 * Math.abs(Math.sin(x * 21.3 + 1.7)) });
+  }
+  // rolling foreground hills — smoother, lower than mountains
+  menuHills = [];
+  for (let x = -0.02; x <= 1.02; x += 0.018) {
+    const h = 0.04 + 0.025 * Math.sin(x * 9.3 + 0.7) + 0.018 * Math.sin(x * 17.1 + 2.3);
+    menuHills.push({ x, h: Math.max(0.018, h) });
+  }
+}
+
+function buildMenuClouds() {
+  menuClouds = Array.from({ length: 8 }, () => ({
+    x: Math.random(),
+    y: 0.06 + Math.random() * 0.32,
+    r: 26 + Math.random() * 46,
+    speed: 0.005 + Math.random() * 0.012,    // fraction of W per second
+    alpha: 0.55 + Math.random() * 0.35,
+  }));
+}
+
+function drawMenuCloud(cx, cy, r, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx,             cy,            r,         0, Math.PI * 2);
+  ctx.arc(cx + r * 0.85,  cy - r * 0.30, r * 0.85,  0, Math.PI * 2);
+  ctx.arc(cx + r * 1.65,  cy,            r * 0.90,  0, Math.PI * 2);
+  ctx.arc(cx + r * 0.55,  cy + r * 0.25, r * 0.70,  0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMenuScene(dt) {
+  if (!menuMountainsFar) buildMenuMountains();
+  if (!menuClouds)       buildMenuClouds();
+
+  // sky gradient (cooler at top, warm haze at horizon)
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0,    '#1f4a82');
+  sky.addColorStop(0.45, '#5d8fc5');
+  sky.addColorStop(0.78, '#f0b07a');
+  sky.addColorStop(0.88, '#e88a55');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // sun — soft halo + bright core
+  const sunX = W * 0.78, sunY = H * 0.32, sunR = Math.min(W, H) * 0.075;
+  const halo = ctx.createRadialGradient(sunX, sunY, sunR * 0.4, sunX, sunY, sunR * 5);
+  halo.addColorStop(0,    'rgba(255, 240, 190, 0.85)');
+  halo.addColorStop(0.18, 'rgba(255, 215, 130, 0.45)');
+  halo.addColorStop(0.55, 'rgba(255, 180, 110, 0.12)');
+  halo.addColorStop(1,    'rgba(255, 180, 110, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, W, H);
+  ctx.beginPath();
+  ctx.fillStyle = '#fff5cc';
+  ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // drifting clouds
+  for (const c of menuClouds) {
+    c.x += c.speed * dt;
+    if (c.x > 1.15) c.x = -0.15;
+    drawMenuCloud(c.x * W, c.y * H, c.r, c.alpha);
+  }
+
+  // far mountain range — silhouette only above the ground line
+  const horiz = H * 0.86;
+  ctx.fillStyle = '#5b6b85';
+  ctx.beginPath();
+  ctx.moveTo(0, horiz);
+  for (const p of menuMountainsFar) ctx.lineTo(p.x * W, horiz - p.h * H);
+  ctx.lineTo(W, horiz);
+  ctx.closePath();
+  ctx.fill();
+
+  // near mountain range (darker, taller)
+  ctx.fillStyle = '#2f3a52';
+  ctx.beginPath();
+  ctx.moveTo(0, horiz);
+  for (const p of menuMountainsNear) ctx.lineTo(p.x * W, horiz - p.h * H);
+  ctx.lineTo(W, horiz);
+  ctx.closePath();
+  ctx.fill();
+
+  // sandy ground (matches the in-game ground at GROUND_Y)
+  ctx.fillStyle = '#c4a040';
+  ctx.fillRect(0, horiz, W, H - horiz);
+  ctx.strokeStyle = '#e8b840';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, horiz);
+  ctx.lineTo(W, horiz);
+  ctx.stroke();
+
+  // rolling hills sitting on the ground — slightly darker desert tone
+  ctx.fillStyle = '#a8842e';
+  ctx.beginPath();
+  ctx.moveTo(0, horiz);
+  for (const p of menuHills) ctx.lineTo(p.x * W, horiz - p.h * H);
+  ctx.lineTo(W, horiz);
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function startMenuScene() {
+  if (menuAnimId) return;
+  let last = performance.now();
+  (function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    drawMenuScene(dt);
+    menuAnimId = requestAnimationFrame(loop);
+  })(last);
+}
+
+function stopMenuScene() {
+  if (menuAnimId) { cancelAnimationFrame(menuAnimId); menuAnimId = null; }
+}
+
+// ── initial render: menu scene ────────────────────────────────
+startMenuScene();
+// Remove the preload guard once the first frame has actually painted, so
+// click-driven transitions (mode menu slide, fade-ins) work normally afterwards.
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('preload')));
+</script>
+</body>
+</html>
